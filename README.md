@@ -45,7 +45,7 @@ injection.
 
 ## Download & install
 
-1. Download **`sKTG-Setup-26.1.1.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Download **`sKTG-Setup-26.1.2.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Run it. The installer is self-contained: the .NET runtime and the official ViGEmBus 1.22.0 driver
    are bundled, so no additional downloads are needed.
 3. Windows may show a SmartScreen warning because the build is not code-signed — choose

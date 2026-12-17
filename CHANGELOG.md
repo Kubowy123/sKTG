@@ -1,5 +1,18 @@
 # Changelog
 
+## 26.1.2
+
+### Fixed
+
+- Selection outlines now hug the actual shape of every button, bumper, trigger, face button,
+  Guide/View/Menu and each individual D-pad direction — they no longer draw oversized rings over
+  neighbouring controls.
+- D-pad is larger, properly centred and drawn as one clean cross; every direction lights up on its
+  own and has its own selection outline instead of one square around the whole D-pad.
+- Face buttons (A/B/X/Y) are packed into a tighter diamond, removing the excessive gaps between them.
+- Bound-input dots are aligned with the rims of the repositioned face buttons, the larger D-pad and
+  the bumpers — the right bumper dot no longer sits inside the RT area.
+
 ## 26.1.1
 
 ### Fixed

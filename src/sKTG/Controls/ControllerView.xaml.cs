@@ -100,21 +100,21 @@ public partial class ControllerView : UserControl
             _active[c].Opacity = 0;
         }
 
-        _ring[GamepadControl.A] = Ring_A;
-        _ring[GamepadControl.B] = Ring_B;
-        _ring[GamepadControl.X] = Ring_X;
-        _ring[GamepadControl.Y] = Ring_Y;
-        _ring[GamepadControl.Guide] = Ring_Guide;
-        _ring[GamepadControl.View] = Ring_View;
-        _ring[GamepadControl.Menu] = Ring_Menu;
-        _ring[GamepadControl.LeftBumper] = Ring_LeftBumper;
-        _ring[GamepadControl.RightBumper] = Ring_RightBumper;
-        _ring[GamepadControl.LeftTrigger] = Ring_LeftTrigger;
-        _ring[GamepadControl.RightTrigger] = Ring_RightTrigger;
-        _ring[GamepadControl.DpadUp] = Ring_Dpad;
-        _ring[GamepadControl.DpadDown] = Ring_Dpad;
-        _ring[GamepadControl.DpadLeft] = Ring_Dpad;
-        _ring[GamepadControl.DpadRight] = Ring_Dpad;
+        _ring[GamepadControl.A] = Selected_A;
+        _ring[GamepadControl.B] = Selected_B;
+        _ring[GamepadControl.X] = Selected_X;
+        _ring[GamepadControl.Y] = Selected_Y;
+        _ring[GamepadControl.Guide] = Selected_Guide;
+        _ring[GamepadControl.View] = Selected_View;
+        _ring[GamepadControl.Menu] = Selected_Menu;
+        _ring[GamepadControl.LeftBumper] = Selected_LeftBumper;
+        _ring[GamepadControl.RightBumper] = Selected_RightBumper;
+        _ring[GamepadControl.LeftTrigger] = Selected_LeftTrigger;
+        _ring[GamepadControl.RightTrigger] = Selected_RightTrigger;
+        _ring[GamepadControl.DpadUp] = Selected_DpadUp;
+        _ring[GamepadControl.DpadDown] = Selected_DpadDown;
+        _ring[GamepadControl.DpadLeft] = Selected_DpadLeft;
+        _ring[GamepadControl.DpadRight] = Selected_DpadRight;
         _ring[GamepadControl.LeftStick] = Ring_LeftStick;
         _ring[GamepadControl.RightStick] = Ring_RightStick;
         _ring[GamepadControl.LeftStickClick] = Ring_LeftStickClick;
