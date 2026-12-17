@@ -1,0 +1,33 @@
+# Changelog
+
+## 26.1.0 — first public release
+
+### Added
+
+- Vector Xbox 360 controller view: click any button, D-pad direction, trigger or stick to bind it.
+- Real-time visual feedback — buttons, bumpers, triggers, D-pad and sticks light up as they are pressed.
+- Several inputs per control, with Hold or Toggle behaviour for buttons.
+- Mouse-look on sticks: mouse movement is bound by moving the mouse for a moment (clear progress
+  indicator, timeout and “Try again” flow).
+- Directional keys for both sticks plus mouse movement.
+- Stick clicks (L3/R3) are full controls: bind them like any other button and see them light up on the pad.
+- Per-stick and per-trigger tuning: centre dead zone, end dead zone, sensitivity and smoothing.
+- Configurable global shortcut that turns the virtual gamepad on and off from anywhere.
+- Profiles with automatic saving: switch from the sidebar at any time, create, rename, duplicate,
+  reset and delete them. A starter profile (WASD + mouse-look, triggers on mouse buttons) is created
+  on first launch.
+- Turn the virtual gamepad off and on at any time — from the header toggle or globally with
+  Ctrl + Alt + G — without closing the application.
+- English, Polish and an experimental “System” language mode that follows the Windows display language.
+- Settings: launch with Windows, global shortcut, ViGEmBus driver detection, data folder shortcut and an
+  optional switch that stops Windows from opening the “ms-gamingoverlay” (Xbox Game Bar) popup for the
+  controller shortcut.
+- Self-contained installer with the .NET runtime and the official ViGEmBus driver bundled. It removes
+  leftovers of the old KeyboardToGamepad installation if present.
+- Resource-friendly architecture: on-demand UI rendering (animations run only while values change),
+  a sleeping emulation loop while the gamepad is off, no per-frame work in hot paths and debounced
+  profile writes.
+
+### Fixed
+
+- N/A — initial release.

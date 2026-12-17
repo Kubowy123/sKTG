@@ -1,0 +1,18 @@
+# Build output
+bin/
+obj/
+artifacts/
+TestResults/
+*.user
+*.suo
+.vs/
+.idea/
+
+# Local logs / temp
+*.log
+*.tmp
+e2e-out/
+
+# OS junk
+Thumbs.db
+Desktop.ini

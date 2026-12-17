@@ -1,0 +1,877 @@
+﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using sKTG.Core.Engine;
+using sKTG.Core.Inputs;
+using sKTG.Core.Models;
+using sKTG.Core.Storage;
+using sKTG.Localization;
+using sKTG.Services;
+using sKTG.Views;
+
+namespace sKTG;
+
+public partial class MainWindow : Window
+{
+    public sealed class ProfileItem : INotifyPropertyChanged
+    {
+        public Profile Profile { get; set; }
+        public string Name => Profile.Name;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public ProfileItem(Profile profile) => Profile = profile;
+        public void NotifyNameChanged()
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+        }
+        public override string ToString() => Name;
+    }
+
+    private enum Page { Controller, Profiles, Settings }
+
+    // core
+    private ProfileStore _store = null!;
+    private AppSettings _settings = null!;
+    private GamepadService _service = null!;
+    private InputHookService _hooks = null!;
+    private EmulationEngine Engine => _service.Engine;
+
+    // profiles
+    private readonly List<Profile> _profiles = new();
+    private readonly ObservableCollection<ProfileItem> _items = new();
+    private ProfileItem _activeItem = null!;
+    private Profile? _detailProfile;
+    private GamepadControl? _selectedControl;
+
+    // debounced profile saving
+    private readonly DispatcherTimer _saveTimer;
+    private bool _savePending;
+
+    // UI state
+    private bool _syncingSelector;
+    private bool _updatingToggle;
+    private bool _langSyncing;
+    private bool _navSyncing;
+    private bool _closing;
+    private Page _currentPage = Page.Controller;
+
+    // worker -> UI state handoff
+    private readonly object _stateGate = new();
+    private GamepadState _latestUiState;
+    private bool _uiStateScheduled;
+    private volatile bool _minimized;
+
+    // dialog
+    private TaskCompletionSource<bool>? _dialogTcs;
+
+    // native
+    private IntPtr _hwnd;
+    private HwndSource? _hwndSource;
+    private bool _hotkeyRegistered;
+    private bool _suspendInput;
+
+    private static readonly Brush SuccessBrush = new SolidColorBrush(Color.FromRgb(0x3E, 0xD5, 0x98));
+    private static readonly Brush WarningBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xB5, 0x47));
+    private static readonly Brush DangerBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x62, 0x74));
+    private static readonly Brush DimBrush = new SolidColorBrush(Color.FromRgb(0x6C, 0x76, 0x8D));
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        var wa = SystemParameters.WorkArea;
+        Width = Math.Min(1340, Math.Max(960, wa.Width * 0.96));
+        Height = Math.Min(860, Math.Max(640, wa.Height * 0.94));
+        MinWidth = Math.Min(1180, Width);
+        MinHeight = Math.Min(760, Height);
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        Left = wa.Left + Math.Max(0, (wa.Width - Width) / 2);
+        Top = wa.Top + Math.Max(0, (wa.Height - Height) / 2);
+
+        _saveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(380) };
+        _saveTimer.Tick += OnSaveTimerTick;
+
+        InitializeCore();
+        WireUi();
+
+        SourceInitialized += OnSourceInitialized;
+        Loc.Instance.LanguageChanged += OnLanguageChanged;
+        UpdateHeaderLanguagePills();
+        ShowPage(Page.Controller);
+    }
+
+    // ================================================================== startup
+
+    private void InitializeCore()
+    {
+        _store = new ProfileStore();
+        _settings = _store.LoadSettings();
+        Loc.Instance.SetLanguage(_settings.Language, raiseEvents: true);
+        SystemIntegration.ApplyGameBarSuppression(_settings.SuppressGameBar);
+
+        var loaded = _store.LoadProfiles(() => Profile.CreateDefault(Loc.Instance.Get("profiles.starterName")));
+        foreach (var p in loaded)
+        {
+            _profiles.Add(p);
+            _items.Add(new ProfileItem(p));
+        }
+
+        _activeItem = _items.FirstOrDefault(i => i.Profile.Id == _settings.ActiveProfileId) ?? _items[0];
+        _detailProfile = _activeItem.Profile;
+        if (_settings.ActiveProfileId != _activeItem.Profile.Id)
+        {
+            _settings.ActiveProfileId = _activeItem.Profile.Id;
+            SaveSettingsSafe();
+        }
+
+        _syncingSelector = true;
+        ProfileSelector.ItemsSource = _items;
+        ProfileSelector.SelectedItem = _activeItem;
+        _syncingSelector = false;
+
+        _service = new GamepadService(new ViGEmSink());
+        Engine.StateChanged += OnEngineStateChanged;
+        _service.StatusChanged += OnServiceStatusChanged;
+        Engine.SetProfile(_activeItem.Profile);
+        _service.Start();
+
+        _hooks = new InputHookService();
+        _hooks.InputDown += OnHookInputDown;
+        _hooks.InputUp += OnHookInputUp;
+        _hooks.Wheel += OnHookWheel;
+        _hooks.MouseMoved += OnHookMouseMoved;
+
+        VersionText.Text = Loc.Instance.Format("sidebar.version", SystemIntegration.AppVersion);
+        UpdateHotkeyHint();
+    }
+
+    private void WireUi()
+    {
+        var pad = ControllerPageView.PadView;
+        pad.SetSelected(null);
+        pad.SetProfile(_activeItem.Profile);
+
+        var panel = ControllerPageView.Panel;
+        panel.Engine = Engine;
+        panel.ProfileChanged += OnBindingProfileChanged;
+        panel.CloseRequested += (_, _) => ClearSelection();
+        panel.ShowControl(_activeItem.Profile, null);
+
+        ControllerPageView.ControlSelected += OnPadControlSelected;
+        ControllerPageView.TurnOnRequested += (_, _) => SetGamepadEnabled(true);
+
+        ProfilesPageView.NewRequested += CreateNewProfile;
+        ProfilesPageView.ProfileSelectedForDetails += p =>
+        {
+            _detailProfile = p;
+            RefreshProfilesPage();
+        };
+        ProfilesPageView.UseRequested += p => SwitchActiveProfile(p);
+        ProfilesPageView.DuplicateRequested += DuplicateProfile;
+        ProfilesPageView.ResetRequested += OnResetProfileRequested;
+        ProfilesPageView.DeleteRequested += OnDeleteProfileRequested;
+        ProfilesPageView.RenameRequested += OnRenameRequested;
+
+        SettingsPageView.LanguageChanged += OnLanguageSettingChanged;
+        SettingsPageView.StartupChanged += OnStartupSettingChanged;
+        SettingsPageView.GameBarSuppressionChanged += OnGameBarSettingChanged;
+        SettingsPageView.HotkeyChanged += OnHotkeySettingChanged;
+        SettingsPageView.HotkeyCaptureStarted += () => _suspendInput = true;
+        SettingsPageView.HotkeyCaptureEnded += () => _suspendInput = false;
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        _hwnd = new WindowInteropHelper(this).Handle;
+        _hwndSource = HwndSource.FromHwnd(_hwnd);
+        _hwndSource?.AddHook(WndProc);
+
+        try
+        {
+            int dark = 1;
+            DwmSetWindowAttribute(_hwnd, 20, ref dark, sizeof(int)); // DWMWA_USE_IMMERSIVE_DARK_MODE
+            DwmSetWindowAttribute(_hwnd, 19, ref dark, sizeof(int)); // older builds
+            int corners = 2; // DWMWCP_ROUND
+            DwmSetWindowAttribute(_hwnd, 33, ref corners, sizeof(int));
+        }
+        catch { /* purely cosmetic */ }
+
+        try
+        {
+            _hotkeyRegistered = SystemIntegration.RegisterHotKey(
+                _hwnd, SystemIntegration.HotkeyId,
+                (uint)(_settings.HotkeyModifiers) | SystemIntegration.ModNoRepeat,
+                (uint)(_settings.HotkeyKey));
+        }
+        catch
+        {
+            _hotkeyRegistered = false;
+        }
+        UpdateSettingsPage();
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _hooks.Install(this);
+
+        if (_settings.EmulationEnabled) SetGamepadEnabled(true);
+        else UpdateStatusUi();
+
+        UpdateSettingsPage();
+        Activate();
+    }
+
+    // ================================================================== hooks / engine plumbing
+
+    private void OnHookInputDown(InputId id)
+    {
+        if (_suspendInput) return;
+        Engine.InputDown(id);
+        ControllerPageView.Panel.HandleInputDown(id);
+    }
+
+    private void OnHookInputUp(InputId id)
+    {
+        if (_suspendInput) return;
+        Engine.InputUp(id);
+    }
+
+    private void OnHookWheel(InputId id)
+    {
+        if (_suspendInput) return;
+        Engine.Wheel(id);
+        ControllerPageView.Panel.HandleInputDown(id);
+    }
+
+    private void OnHookMouseMoved(int dx, int dy)
+    {
+        if (_suspendInput) return;
+        Engine.AddMouseDelta(dx, dy);
+        ControllerPageView.Panel.HandleMouseMoved(dx, dy);
+    }
+
+    private void OnEngineStateChanged(GamepadState state)
+    {
+        bool schedule = false;
+        lock (_stateGate)
+        {
+            _latestUiState = state;
+            if (_minimized) return;
+            if (!_uiStateScheduled)
+            {
+                _uiStateScheduled = true;
+                schedule = true;
+            }
+        }
+        if (schedule)
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(ApplyPendingState));
+    }
+
+    private void ApplyPendingState()
+    {
+        GamepadState state;
+        lock (_stateGate)
+        {
+            _uiStateScheduled = false;
+            state = _latestUiState;
+        }
+        if (_closing) return;
+        ControllerPageView.PadView.UpdateState(state);
+    }
+
+    private void OnServiceStatusChanged()
+    {
+        if (_closing) return;
+        if (Dispatcher.CheckAccess()) UpdateStatusUi();
+        else Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(UpdateStatusUi));
+    }
+
+    // ================================================================== gamepad on / off
+
+    private void OnGamepadToggleChanged(object sender, RoutedEventArgs e)
+    {
+        if (_updatingToggle || _service is null) return;
+        SetGamepadEnabled(GamepadToggle.IsChecked == true);
+    }
+
+    private void SetGamepadEnabled(bool enable)
+    {
+        if (_service is null) return;
+        bool ok = _service.SetEnabled(enable);
+        bool desired = enable && ok;
+        if (_settings.EmulationEnabled != desired)
+        {
+            _settings.EmulationEnabled = desired;
+            SaveSettingsSafe();
+        }
+        UpdateStatusUi();
+    }
+
+    private void ToggleGamepad()
+    {
+        if (_service is null || DialogOverlay.Visibility == Visibility.Visible) return;
+        SetGamepadEnabled(_service.Status != GamepadStatus.Running);
+    }
+
+    private void UpdateStatusUi()
+    {
+        if (_service is null) return;
+        var status = _service.Status;
+        var loc = Loc.Instance;
+
+        _updatingToggle = true;
+        GamepadToggle.IsChecked = status == GamepadStatus.Running;
+        _updatingToggle = false;
+
+        string key, detailKey;
+        Brush dot;
+        switch (status)
+        {
+            case GamepadStatus.Running:
+                key = "status.active"; detailKey = "status.detailActive"; dot = SuccessBrush;
+                break;
+            case GamepadStatus.DriverMissing:
+                key = "status.driverMissing"; detailKey = "status.detailDriverMissing"; dot = DangerBrush;
+                break;
+            case GamepadStatus.Error:
+                key = "status.error"; detailKey = "status.detailError"; dot = WarningBrush;
+                break;
+            default:
+                key = "status.disabled"; detailKey = "status.detailDisabled"; dot = DimBrush;
+                break;
+        }
+
+        StatusText.Text = loc.Get(key);
+        StatusDot.Fill = dot;
+        StatusChip.ToolTip = loc.Get(detailKey);
+        StatusChip.Background = (Brush)FindResource(status == GamepadStatus.Running ? "Brush.AccentSoft" : "Brush.CardHi");
+        StatusChip.BorderBrush = (Brush)FindResource(status == GamepadStatus.Running ? "Brush.Accent" : "Brush.Border");
+
+        ControllerPageView.SetStatus(status, _service.ErrorMessage);
+        ControllerPageView.PadView.SetEmulationOn(status == GamepadStatus.Running);
+
+        if (status is GamepadStatus.DriverMissing or GamepadStatus.Error && _settings.EmulationEnabled)
+        {
+            _settings.EmulationEnabled = false;
+            SaveSettingsSafe();
+        }
+        if (_currentPage == Page.Settings) UpdateSettingsPage();
+    }
+
+    // ================================================================== binding panel / pad selection
+
+    private void OnPadControlSelected(object? sender, GamepadControl control)
+    {
+        _selectedControl = control;
+        ControllerPageView.PadView.SetSelected(control);
+        ControllerPageView.Panel.ShowControl(_activeItem.Profile, control);
+    }
+
+    private void ClearSelection()
+    {
+        _selectedControl = null;
+        ControllerPageView.PadView.SetSelected(null);
+        ControllerPageView.Panel.ShowControl(_activeItem.Profile, null);
+    }
+
+    private void OnBindingProfileChanged(object? sender, EventArgs e)
+    {
+        var profile = _activeItem.Profile;
+        Engine.SetProfile(profile);
+        ControllerPageView.PadView.SetProfile(profile);
+        ScheduleProfileSave();
+    }
+
+    // ================================================================== profile persistence
+
+    private void ScheduleProfileSave()
+    {
+        _savePending = true;
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    private void OnSaveTimerTick(object? sender, EventArgs e) => FlushProfileSave();
+
+    private void FlushProfileSave()
+    {
+        _saveTimer.Stop();
+        if (!_savePending) return;
+        _savePending = false;
+        try { _store.SaveProfile(_activeItem.Profile); } catch { /* disk errors must not crash the app */ }
+        if (_currentPage == Page.Profiles) RefreshProfilesPage();
+    }
+
+    private void SaveSettingsSafe()
+    {
+        try { _store.SaveSettings(_settings); } catch { /* ignored */ }
+    }
+
+    // ================================================================== profile operations
+
+    private void OnProfileSelectorChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSelector || _activeItem is null) return;
+        if (ProfileSelector.SelectedItem is ProfileItem item && !ReferenceEquals(item, _activeItem))
+            SwitchActiveProfile(item.Profile);
+    }
+
+    private void SwitchActiveProfile(Profile profile)
+    {
+        var item = _items.FirstOrDefault(i => ReferenceEquals(i.Profile, profile));
+        if (item is null) return;
+        if (ReferenceEquals(item, _activeItem) && ReferenceEquals(_detailProfile, profile))
+        {
+            RefreshProfilesPage();
+            return;
+        }
+
+        FlushProfileSave();
+
+        _activeItem = item;
+        _detailProfile = profile;
+        _syncingSelector = true;
+        ProfileSelector.SelectedItem = item;
+        _syncingSelector = false;
+
+        if (_settings.ActiveProfileId != profile.Id)
+        {
+            _settings.ActiveProfileId = profile.Id;
+            SaveSettingsSafe();
+        }
+
+        ControllerPageView.Panel.CancelCapture();
+        Engine.SetProfile(profile);
+        ControllerPageView.PadView.SetProfile(profile);
+        ControllerPageView.Panel.ShowControl(profile, _selectedControl);
+        RefreshProfilesPage();
+    }
+
+    private void RefreshProfilesPage(string? nameStatusKey = null, bool nameStatusSuccess = false)
+    {
+        ProfilesPageView.SetData(_profiles, _activeItem?.Profile, _detailProfile, nameStatusKey, nameStatusSuccess);
+    }
+
+    private static string MakeUniqueName(IEnumerable<Profile> profiles, string baseName)
+    {
+        baseName = baseName.Trim();
+        if (baseName.Length == 0) baseName = "Profile";
+        if (baseName.Length > 40) baseName = baseName[..40].TrimEnd();
+
+        var existing = new HashSet<string>(profiles.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+        if (!existing.Contains(baseName)) return baseName;
+
+        for (int n = 2; n < 10000; n++)
+        {
+            string suffix = " " + n;
+            int maxBase = Math.Max(1, 40 - suffix.Length);
+            string candidate = (baseName.Length > maxBase ? baseName[..maxBase].TrimEnd() : baseName) + suffix;
+            if (!existing.Contains(candidate)) return candidate;
+        }
+        return baseName;
+    }
+
+    private void CreateNewProfile()
+    {
+        string name = MakeUniqueName(_profiles, Loc.Instance.Get("profiles.newName"));
+        var profile = Profile.CreateDefault(name);
+        _profiles.Add(profile);
+        var item = new ProfileItem(profile);
+        _items.Add(item);
+        _detailProfile = profile;
+        try { _store.SaveProfile(profile); } catch { /* ignored */ }
+        SwitchActiveProfile(profile);
+        RefreshProfilesPage();
+    }
+
+    private void DuplicateProfile(Profile source)
+    {
+        string name = MakeUniqueName(_profiles, Loc.Instance.Format("profiles.copyName", source.Name));
+        var copy = source.Clone();
+        copy.Id = Guid.NewGuid().ToString("N");
+        copy.Name = name;
+        copy.CreatedUtc = DateTime.UtcNow;
+        copy.UpdatedUtc = copy.CreatedUtc;
+        copy.Normalize();
+
+        _profiles.Add(copy);
+        _items.Add(new ProfileItem(copy));
+        _detailProfile = copy;
+        try { _store.SaveProfile(copy); } catch { /* ignored */ }
+        SwitchActiveProfile(copy);
+        RefreshProfilesPage();
+    }
+
+    private void OnRenameRequested(Profile profile, string newName)
+    {
+        if (string.Equals(profile.Name, newName, StringComparison.Ordinal)) return;
+        profile.Name = newName;
+        var item = _items.FirstOrDefault(i => ReferenceEquals(i.Profile, profile));
+        item?.NotifyNameChanged();
+        try { _store.SaveProfile(profile); } catch { /* ignored */ }
+        _detailProfile = profile;
+        RefreshProfilesPage("profiles.nameSaved", true);
+    }
+
+    private async void OnResetProfileRequested(Profile profile)
+    {
+        bool ok = await ShowConfirmAsync(
+            Loc.Instance.Get("dialog.confirmResetTitle"),
+            Loc.Instance.Format("dialog.confirmResetBody", profile.Name),
+            Loc.Instance.Get("dialog.reset"));
+        if (!ok || _closing || !_profiles.Contains(profile)) return;
+        ResetProfile(profile);
+    }
+
+    private void ResetProfile(Profile profile)
+    {
+        int index = _profiles.IndexOf(profile);
+        if (index < 0) return;
+
+        var fresh = Profile.CreateDefault(profile.Name);
+        fresh.Id = profile.Id;
+        fresh.CreatedUtc = profile.CreatedUtc;
+        fresh.UpdatedUtc = DateTime.UtcNow;
+        fresh.Normalize();
+
+        _profiles[index] = fresh;
+        var item = _items.FirstOrDefault(i => ReferenceEquals(i.Profile, profile));
+        if (item is not null)
+        {
+            item.Profile = fresh;
+            item.NotifyNameChanged();
+        }
+        if (ReferenceEquals(_detailProfile, profile)) _detailProfile = fresh;
+
+        try { _store.SaveProfile(fresh); } catch { /* ignored */ }
+
+        if (item is not null && ReferenceEquals(_activeItem, item))
+        {
+            // The active item's profile object was replaced above; point the engine and UI at the fresh copy.
+            Engine.SetProfile(fresh);
+            ControllerPageView.PadView.SetProfile(fresh);
+            ControllerPageView.Panel.ShowControl(fresh, _selectedControl);
+        }
+        RefreshProfilesPage();
+    }
+
+    private async void OnDeleteProfileRequested(Profile profile)
+    {
+        if (_profiles.Count <= 1) return;
+        bool ok = await ShowConfirmAsync(
+            Loc.Instance.Get("dialog.confirmDeleteTitle"),
+            Loc.Instance.Format("dialog.confirmDeleteBody", profile.Name),
+            Loc.Instance.Get("dialog.delete"));
+        if (!ok || _closing || !_profiles.Contains(profile) || _profiles.Count <= 1) return;
+        DeleteProfile(profile);
+    }
+
+    private void DeleteProfile(Profile profile)
+    {
+        int index = _profiles.IndexOf(profile);
+        if (index < 0 || _profiles.Count <= 1) return;
+
+        bool wasActive = ReferenceEquals(_activeItem.Profile, profile);
+        _profiles.RemoveAt(index);
+        var item = _items.FirstOrDefault(i => ReferenceEquals(i.Profile, profile));
+        if (item is not null) _items.Remove(item);
+        try { _store.DeleteProfile(profile.Id); } catch { /* ignored */ }
+
+        if (wasActive)
+        {
+            var replacement = _profiles[Math.Min(index, _profiles.Count - 1)];
+            _detailProfile = replacement;
+            SwitchActiveProfile(replacement);
+        }
+        else
+        {
+            if (ReferenceEquals(_detailProfile, profile)) _detailProfile = _activeItem.Profile;
+        }
+        RefreshProfilesPage();
+    }
+
+    // ================================================================== confirm dialog
+
+    private Task<bool> ShowConfirmAsync(string title, string body, string confirmText)
+    {
+        _dialogTcs?.TrySetResult(false);
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _dialogTcs = tcs;
+        DialogTitle.Text = title;
+        DialogBody.Text = body;
+        DialogConfirmButton.Content = confirmText;
+        DialogOverlay.Visibility = Visibility.Visible;
+        return tcs.Task;
+    }
+
+    private void CloseDialog(bool result)
+    {
+        DialogOverlay.Visibility = Visibility.Collapsed;
+        var tcs = _dialogTcs;
+        _dialogTcs = null;
+        tcs?.TrySetResult(result);
+    }
+
+    private void OnDialogConfirmClick(object sender, RoutedEventArgs e) => CloseDialog(true);
+    private void OnDialogCancelClick(object sender, RoutedEventArgs e) => CloseDialog(false);
+
+    // ================================================================== settings
+
+    private void OnLanguageSettingChanged(string language) => ApplyLanguage(language);
+
+    /// <summary>Applies a language mode ("en", "pl" or "system") from the header pills or the Settings page.</summary>
+    private void ApplyLanguage(string language)
+    {
+        if (!AppSettings.ValidLanguages.Contains(language)) language = "system";
+        if (_settings.Language == language)
+        {
+            UpdateHeaderLanguagePills();
+            UpdateSettingsPage();
+            return;
+        }
+        _settings.Language = language;
+        SaveSettingsSafe();
+        Loc.Instance.SetLanguage(language);
+    }
+
+    private void OnHeaderLanguageChecked(object sender, RoutedEventArgs e)
+    {
+        if (_langSyncing || _settings is null) return;
+        if (sender is FrameworkElement fe && fe.Tag is string lang)
+            ApplyLanguage(lang);
+    }
+
+    private void UpdateHeaderLanguagePills()
+    {
+        if (LangEnPill is null) return;
+        _langSyncing = true;
+        LangEnPill.IsChecked = Loc.Instance.ResolvedLanguage == "en";
+        LangPlPill.IsChecked = Loc.Instance.ResolvedLanguage == "pl";
+        _langSyncing = false;
+    }
+
+    private void OnStartupSettingChanged(bool enabled)
+    {
+        if (!SystemIntegration.SetStartup(enabled)) UpdateSettingsPage();
+    }
+
+    private void OnGameBarSettingChanged(bool enabled)
+    {
+        if (_settings.SuppressGameBar != enabled)
+        {
+            _settings.SuppressGameBar = enabled;
+            SaveSettingsSafe();
+        }
+        SystemIntegration.ApplyGameBarSuppression(enabled);
+    }
+
+    private void OnHotkeySettingChanged(int modifiers, int key)
+    {
+        if (_settings.HotkeyModifiers == modifiers && _settings.HotkeyKey == key)
+        {
+            UpdateSettingsPage();
+            return;
+        }
+
+        int oldModifiers = _settings.HotkeyModifiers;
+        int oldKey = _settings.HotkeyKey;
+
+        if (TryRegisterHotkey(modifiers, key))
+        {
+            _settings.HotkeyModifiers = modifiers;
+            _settings.HotkeyKey = key;
+            SaveSettingsSafe();
+        }
+        else
+        {
+            // Keep the previous, working shortcut.
+            TryRegisterHotkey(oldModifiers, oldKey);
+        }
+
+        UpdateHotkeyHint();
+        UpdateSettingsPage();
+    }
+
+    private bool TryRegisterHotkey(int modifiers, int key)
+    {
+        if (_hwnd == IntPtr.Zero) return false;
+
+        if (_hotkeyRegistered)
+        {
+            try { SystemIntegration.UnregisterHotKey(_hwnd, SystemIntegration.HotkeyId); } catch { /* ignored */ }
+            _hotkeyRegistered = false;
+        }
+
+        try
+        {
+            _hotkeyRegistered = SystemIntegration.RegisterHotKey(
+                _hwnd, SystemIntegration.HotkeyId,
+                (uint)modifiers | SystemIntegration.ModNoRepeat,
+                (uint)key);
+        }
+        catch
+        {
+            _hotkeyRegistered = false;
+        }
+        return _hotkeyRegistered;
+    }
+
+    private void UpdateHotkeyHint()
+    {
+        if (HotkeyHintText is null) return;
+        HotkeyHintText.Text = Loc.Instance.Format(
+            "sidebar.hotkeyHint",
+            HotkeyFormatter.Format(_settings.HotkeyModifiers, _settings.HotkeyKey));
+    }
+
+    private void UpdateSettingsPage()
+    {
+        if (SettingsPageView is null || _store is null) return;
+        string? driverVersion = SystemIntegration.GetViGEmBusVersion();
+        SettingsPageView.SetState(
+            language: _settings.Language,
+            startup: SystemIntegration.IsStartupEnabled(),
+            shortcutAvailable: _hotkeyRegistered,
+            suppressGameBar: _settings.SuppressGameBar,
+            hotkeyModifiers: _settings.HotkeyModifiers,
+            hotkeyKey: _settings.HotkeyKey,
+            driverInstalled: driverVersion is not null,
+            driverVersion: string.IsNullOrEmpty(driverVersion) ? null : driverVersion,
+            dataDir: _store.DataDirectory,
+            corruptSkipped: _store.LastSkippedProfileCount > 0,
+            version: SystemIntegration.AppVersion);
+    }
+
+    private void OnLanguageChanged()
+    {
+        VersionText.Text = Loc.Instance.Format("sidebar.version", SystemIntegration.AppVersion);
+        UpdateHotkeyHint();
+        UpdateHeaderLanguagePills();
+        _updatingToggle = true;
+        UpdateStatusUi();
+        _updatingToggle = false;
+        UpdateSettingsPage();
+    }
+
+    // ================================================================== navigation / window chrome
+
+    private void ShowPage(Page page)
+    {
+        if (_currentPage == Page.Settings && page != Page.Settings)
+            SettingsPageView.CancelCapture();
+
+        _currentPage = page;
+        ControllerPageView.Visibility = page == Page.Controller ? Visibility.Visible : Visibility.Collapsed;
+        ProfilesPageView.Visibility = page == Page.Profiles ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPageView.Visibility = page == Page.Settings ? Visibility.Visible : Visibility.Collapsed;
+
+        _navSyncing = true;
+        NavController.IsChecked = page == Page.Controller;
+        NavProfiles.IsChecked = page == Page.Profiles;
+        NavSettings.IsChecked = page == Page.Settings;
+        _navSyncing = false;
+
+        if (page == Page.Profiles) RefreshProfilesPage();
+        else if (page == Page.Settings) UpdateSettingsPage();
+    }
+
+    private void OnNavChecked(object sender, RoutedEventArgs e)
+    {
+        if (_navSyncing || ControllerPageView is null) return;
+        if (ReferenceEquals(sender, NavController)) ShowPage(Page.Controller);
+        else if (ReferenceEquals(sender, NavProfiles)) ShowPage(Page.Profiles);
+        else if (ReferenceEquals(sender, NavSettings)) ShowPage(Page.Settings);
+    }
+
+    private void OnNewProfileClick(object sender, RoutedEventArgs e) => CreateNewProfile();
+
+    private void OnHeaderMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            ToggleMaximize();
+            return;
+        }
+        if (e.LeftButton == MouseButtonState.Pressed && WindowState != WindowState.Maximized)
+        {
+            try { DragMove(); } catch { /* ignored */ }
+        }
+    }
+
+    private void ToggleMaximize()
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void OnMaximizeClick(object sender, RoutedEventArgs e) => ToggleMaximize();
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
+
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && DialogOverlay.Visibility == Visibility.Visible)
+        {
+            CloseDialog(false);
+            e.Handled = true;
+        }
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e)
+    {
+        if (ControllerPageView is null || _service is null) return;
+        _minimized = WindowState == WindowState.Minimized;
+        var pad = ControllerPageView.PadView;
+        if (_minimized)
+        {
+            pad.SetSuspended(true);
+            return;
+        }
+
+        MaximizeButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+        pad.SetSuspended(false);
+        lock (_stateGate) _uiStateScheduled = false;
+        pad.UpdateState(Engine.Latest);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == SystemIntegration.WmHotkey && wParam.ToInt32() == SystemIntegration.HotkeyId)
+        {
+            if (!_suspendInput) ToggleGamepad();
+            handled = true;
+        }
+        return IntPtr.Zero;
+    }
+
+    // ================================================================== shutdown
+
+    private void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_closing) return;
+        _closing = true;
+
+        try { _saveTimer.Stop(); FlushProfileSave(); } catch { /* ignored */ }
+        SaveSettingsSafe();
+
+        Loc.Instance.LanguageChanged -= OnLanguageChanged;
+        try { SettingsPageView?.CancelCapture(); } catch { /* ignored */ }
+        try { ControllerPageView.Panel.CancelCapture(); } catch { /* ignored */ }
+        try { _hooks?.Dispose(); } catch { /* ignored */ }
+        try { _hwndSource?.RemoveHook(WndProc); } catch { /* ignored */ }
+        if (_hotkeyRegistered && _hwnd != IntPtr.Zero)
+        {
+            try { SystemIntegration.UnregisterHotKey(_hwnd, SystemIntegration.HotkeyId); } catch { /* ignored */ }
+            _hotkeyRegistered = false;
+        }
+        try { _service?.Dispose(); } catch { /* ignored */ }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+}

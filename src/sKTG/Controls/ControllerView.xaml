@@ -1,0 +1,350 @@
+<UserControl x:Class="sKTG.Controls.ControllerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:sKTG.Localization"
+             SnapsToDevicePixels="True" UseLayoutRounding="True">
+    <UserControl.Resources>
+        <Style x:Key="PadHit" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsTabStop" Value="False"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PadHitNoCursor" TargetType="Button" BasedOn="{StaticResource PadHit}">
+            <Setter Property="Cursor" Value="Arrow"/>
+        </Style>
+
+        <LinearGradientBrush x:Key="BodyFill" StartPoint="0.5,0" EndPoint="0.5,1">
+            <GradientStop Color="#323A52" Offset="0"/>
+            <GradientStop Color="#232A3C" Offset="0.45"/>
+            <GradientStop Color="#191E2B" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="BodyStroke" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#4C587A" Offset="0"/>
+            <GradientStop Color="#333D55" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="BtnBaseFill" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#2F3750" Offset="0"/>
+            <GradientStop Color="#222A3C" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="TriggerFill" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#9A8DFF" Offset="0"/>
+            <GradientStop Color="#6B5BF5" Offset="1"/>
+        </LinearGradientBrush>
+        <RadialGradientBrush x:Key="WellFill" GradientOrigin="0.42,0.38" Center="0.5,0.5" RadiusX="0.6" RadiusY="0.6">
+            <GradientStop Color="#0E121B" Offset="0"/>
+            <GradientStop Color="#1A2030" Offset="0.75"/>
+            <GradientStop Color="#242C40" Offset="1"/>
+        </RadialGradientBrush>
+        <LinearGradientBrush x:Key="KnobFill" StartPoint="0.2,0" EndPoint="0.8,1">
+            <GradientStop Color="#4D5876" Offset="0"/>
+            <GradientStop Color="#2A3247" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="GuideFill" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#39425B" Offset="0"/>
+            <GradientStop Color="#232A3C" Offset="1"/>
+        </LinearGradientBrush>
+    </UserControl.Resources>
+
+    <Viewbox Stretch="Uniform" StretchDirection="Both">
+        <Canvas Width="640" Height="480" Background="Transparent">
+            <Canvas x:Name="PadRoot" Width="640" Height="480">
+
+                <!-- Soft floor shadow -->
+                <Ellipse Canvas.Left="130" Canvas.Top="418" Width="380" Height="36" Opacity="0.55">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Color="#AA000000" Offset="0"/>
+                            <GradientStop Color="#00000000" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+
+                <!-- ===== Triggers (behind the body) ===== -->
+                <Button Tag="LeftTrigger" Style="{StaticResource PadHit}" Canvas.Left="166" Canvas.Top="18" Width="94" Height="68"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="94" Height="68">
+                        <Border CornerRadius="18" BorderThickness="1.5" BorderBrush="#414B68">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#293146" Offset="0"/>
+                                    <GradientStop Color="#1B2131" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <Border x:Name="Fill_LT" Margin="6" CornerRadius="12" VerticalAlignment="Bottom" Height="0" Background="{StaticResource TriggerFill}"/>
+                        <Border x:Name="Hover_LeftTrigger" CornerRadius="18" Background="#14FFFFFF" Opacity="0"/>
+                        <TextBlock x:Name="Label_LT" Text="LT" FontSize="12" FontWeight="Bold" Foreground="#E9ECF5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+                <Button Tag="RightTrigger" Style="{StaticResource PadHit}" Canvas.Left="380" Canvas.Top="18" Width="94" Height="68"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="94" Height="68">
+                        <Border CornerRadius="18" BorderThickness="1.5" BorderBrush="#414B68">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#293146" Offset="0"/>
+                                    <GradientStop Color="#1B2131" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                        </Border>
+                        <Border x:Name="Fill_RT" Margin="6" CornerRadius="12" VerticalAlignment="Bottom" Height="0" Background="{StaticResource TriggerFill}"/>
+                        <Border x:Name="Hover_RightTrigger" CornerRadius="18" Background="#14FFFFFF" Opacity="0"/>
+                        <TextBlock x:Name="Label_RT" Text="RT" FontSize="12" FontWeight="Bold" Foreground="#E9ECF5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+
+                <!-- ===== Controller body ===== -->
+                <Path Data="M 148 86 C 196 64, 444 64, 492 86 C 548 100, 588 132, 599 190 C 610 248, 606 314, 582 372 C 564 416, 523 442, 489 428 C 463 417, 447 380, 430 346 C 418 321, 396 308, 365 308 L 275 308 C 244 308, 222 321, 210 346 C 193 380, 177 417, 151 428 C 117 442, 76 416, 58 372 C 34 314, 30 248, 41 190 C 52 132, 92 100, 148 86 Z"
+                      Fill="{StaticResource BodyFill}" Stroke="{StaticResource BodyStroke}" StrokeThickness="2.5" IsHitTestVisible="False"/>
+
+                <!-- Soft top light -->
+                <Path Data="M 160 92 C 206 72, 434 72, 480 92 C 430 84, 210 84, 160 92 Z" Fill="#1AFFFFFF" IsHitTestVisible="False"/>
+                <!-- Center seam highlight -->
+                <Path Data="M 286 108 C 304 100, 336 100, 354 108" Stroke="#14FFFFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False"/>
+
+                <!-- ===== Bumpers (on the shoulders) ===== -->
+                <Button Tag="LeftBumper" Style="{StaticResource PadHit}" Canvas.Left="102" Canvas.Top="78" Width="120" Height="34"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave" RenderTransformOrigin="0.5,0.5">
+                    <Button.RenderTransform><RotateTransform Angle="-8"/></Button.RenderTransform>
+                    <Grid Width="120" Height="34">
+                        <Border CornerRadius="13" Background="{StaticResource BtnBaseFill}" BorderBrush="#44506C" BorderThickness="1.5"/>
+                        <Border x:Name="Hover_LeftBumper" CornerRadius="13" Background="#14FFFFFF" Opacity="0"/>
+                        <Border x:Name="Active_LeftBumper" CornerRadius="13" Background="{StaticResource Brush.Accent}" Opacity="0"/>
+                        <TextBlock Text="LB" FontSize="12" FontWeight="Bold" Foreground="#E9ECF5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+                <Button Tag="RightBumper" Style="{StaticResource PadHit}" Canvas.Left="418" Canvas.Top="78" Width="120" Height="34"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave" RenderTransformOrigin="0.5,0.5">
+                    <Button.RenderTransform><RotateTransform Angle="8"/></Button.RenderTransform>
+                    <Grid Width="120" Height="34">
+                        <Border CornerRadius="13" Background="{StaticResource BtnBaseFill}" BorderBrush="#44506C" BorderThickness="1.5"/>
+                        <Border x:Name="Hover_RightBumper" CornerRadius="13" Background="#14FFFFFF" Opacity="0"/>
+                        <Border x:Name="Active_RightBumper" CornerRadius="13" Background="{StaticResource Brush.Accent}" Opacity="0"/>
+                        <TextBlock Text="RB" FontSize="12" FontWeight="Bold" Foreground="#E9ECF5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+
+                <!-- ===== Guide button ===== -->
+                <Button Tag="Guide" Style="{StaticResource PadHit}" Canvas.Left="293" Canvas.Top="97" Width="54" Height="54"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="54" Height="54">
+                        <Ellipse x:Name="Hover_Guide" Width="54" Height="54" Fill="#12FFFFFF" Opacity="0"/>
+                        <Ellipse Width="44" Height="44" Fill="{StaticResource GuideFill}" Stroke="#4A5674" StrokeThickness="1.5"/>
+                        <Ellipse x:Name="Active_Guide" Width="42" Height="42" Fill="{StaticResource Brush.Accent}" Opacity="0"/>
+                        <Path Data="M 4 9.5 L 10 4.5 L 16 9.5 M 6.4 8.2 V 15.5 H 13.6 V 8.2" Stroke="#EEF1F8" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="20" Height="20" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+
+                <!-- ===== View / Menu ===== -->
+                <Button Tag="View" Style="{StaticResource PadHit}" Canvas.Left="255" Canvas.Top="148" Width="44" Height="36"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="44" Height="36">
+                        <Border x:Name="Hover_View" CornerRadius="12" Background="#12FFFFFF" Opacity="0"/>
+                        <Border Canvas.Left="0" Width="36" Height="24" CornerRadius="11" Background="{StaticResource BtnBaseFill}" BorderBrush="#414B67" BorderThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="Active_View" Width="34" Height="22" CornerRadius="10" Background="{StaticResource Brush.Accent}" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Path Data="M 2.5 3 H 9.5 V 8.5 M 5.5 6.5 H 13.5 V 13 H 5.5 Z" Stroke="#EEF1F8" StrokeThickness="1.4" StrokeLineJoin="Round" Width="16" Height="16" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+                <Button Tag="Menu" Style="{StaticResource PadHit}" Canvas.Left="341" Canvas.Top="148" Width="44" Height="36"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="44" Height="36">
+                        <Border x:Name="Hover_Menu" CornerRadius="12" Background="#12FFFFFF" Opacity="0"/>
+                        <Border Width="36" Height="24" CornerRadius="11" Background="{StaticResource BtnBaseFill}" BorderBrush="#414B67" BorderThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="Active_Menu" Width="34" Height="22" CornerRadius="10" Background="{StaticResource Brush.Accent}" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Path Data="M 2 3.5 H 14 M 2 8 H 14 M 2 12.5 H 14" Stroke="#EEF1F8" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="16" Height="16" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+
+                <!-- ===== Face buttons A B X Y ===== -->
+                <Button Tag="Y" Style="{StaticResource PadHit}" Canvas.Left="457" Canvas.Top="109" Width="38" Height="38"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="38" Height="38">
+                        <Ellipse x:Name="Hover_Y" Width="38" Height="38" Fill="#12FFFFFF" Opacity="0"/>
+                        <Ellipse Width="36" Height="36" Fill="{StaticResource BtnBaseFill}" Stroke="#414B67" StrokeThickness="1.5"/>
+                        <Ellipse x:Name="Active_Y" Width="35" Height="35" Fill="#F5C451" Opacity="0"/>
+                        <TextBlock x:Name="Label_Y" Text="Y" FontSize="15" FontWeight="Bold" Foreground="#F5C451" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+                <Button Tag="X" Style="{StaticResource PadHit}" Canvas.Left="417" Canvas.Top="149" Width="38" Height="38"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="38" Height="38">
+                        <Ellipse x:Name="Hover_X" Width="38" Height="38" Fill="#12FFFFFF" Opacity="0"/>
+                        <Ellipse Width="36" Height="36" Fill="{StaticResource BtnBaseFill}" Stroke="#414B67" StrokeThickness="1.5"/>
+                        <Ellipse x:Name="Active_X" Width="35" Height="35" Fill="#58A6FF" Opacity="0"/>
+                        <TextBlock x:Name="Label_X" Text="X" FontSize="15" FontWeight="Bold" Foreground="#58A6FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+                <Button Tag="B" Style="{StaticResource PadHit}" Canvas.Left="497" Canvas.Top="149" Width="38" Height="38"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="38" Height="38">
+                        <Ellipse x:Name="Hover_B" Width="38" Height="38" Fill="#12FFFFFF" Opacity="0"/>
+                        <Ellipse Width="36" Height="36" Fill="{StaticResource BtnBaseFill}" Stroke="#414B67" StrokeThickness="1.5"/>
+                        <Ellipse x:Name="Active_B" Width="35" Height="35" Fill="#FF7163" Opacity="0"/>
+                        <TextBlock x:Name="Label_B" Text="B" FontSize="15" FontWeight="Bold" Foreground="#FF7163" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+                <Button Tag="A" Style="{StaticResource PadHit}" Canvas.Left="457" Canvas.Top="189" Width="38" Height="38"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="38" Height="38">
+                        <Ellipse x:Name="Hover_A" Width="38" Height="38" Fill="#12FFFFFF" Opacity="0"/>
+                        <Ellipse Width="36" Height="36" Fill="{StaticResource BtnBaseFill}" Stroke="#414B67" StrokeThickness="1.5"/>
+                        <Ellipse x:Name="Active_A" Width="35" Height="35" Fill="#46C97C" Opacity="0"/>
+                        <TextBlock x:Name="Label_A" Text="A" FontSize="15" FontWeight="Bold" Foreground="#5BD68A" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+
+                <!-- ===== D-pad ===== -->
+                <Button Tag="DpadUp" Style="{StaticResource PadHit}" Canvas.Left="230" Canvas.Top="242" Width="24" Height="34"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid>
+                        <Border CornerRadius="8" Background="{StaticResource BtnBaseFill}" BorderBrush="#414B67" BorderThickness="1.5"/>
+                        <Border x:Name="Hover_DpadUp" CornerRadius="8" Background="#14FFFFFF" Opacity="0"/>
+                        <Border x:Name="Active_DpadUp" CornerRadius="8" Background="{StaticResource Brush.Accent}" Opacity="0"/>
+                    </Grid>
+                </Button>
+                <Button Tag="DpadDown" Style="{StaticResource PadHit}" Canvas.Left="230" Canvas.Top="276" Width="24" Height="34"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid>
+                        <Border CornerRadius="8" Background="{StaticResource BtnBaseFill}" BorderBrush="#414B67" BorderThickness="1.5"/>
+                        <Border x:Name="Hover_DpadDown" CornerRadius="8" Background="#14FFFFFF" Opacity="0"/>
+                        <Border x:Name="Active_DpadDown" CornerRadius="8" Background="{StaticResource Brush.Accent}" Opacity="0"/>
+                    </Grid>
+                </Button>
+                <Button Tag="DpadLeft" Style="{StaticResource PadHit}" Canvas.Left="208" Canvas.Top="264" Width="34" Height="24"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid>
+                        <Border CornerRadius="8" Background="{StaticResource BtnBaseFill}" BorderBrush="#414B67" BorderThickness="1.5"/>
+                        <Border x:Name="Hover_DpadLeft" CornerRadius="8" Background="#14FFFFFF" Opacity="0"/>
+                        <Border x:Name="Active_DpadLeft" CornerRadius="8" Background="{StaticResource Brush.Accent}" Opacity="0"/>
+                    </Grid>
+                </Button>
+                <Button Tag="DpadRight" Style="{StaticResource PadHit}" Canvas.Left="242" Canvas.Top="264" Width="34" Height="24"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid>
+                        <Border CornerRadius="8" Background="{StaticResource BtnBaseFill}" BorderBrush="#414B67" BorderThickness="1.5"/>
+                        <Border x:Name="Hover_DpadRight" CornerRadius="8" Background="#14FFFFFF" Opacity="0"/>
+                        <Border x:Name="Active_DpadRight" CornerRadius="8" Background="{StaticResource Brush.Accent}" Opacity="0"/>
+                    </Grid>
+                </Button>
+
+                <!-- ===== Left stick ===== -->
+                <Button Tag="LeftStick" Style="{StaticResource PadHit}" Canvas.Left="120" Canvas.Top="138" Width="104" Height="104"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="104" Height="104">
+                        <Ellipse x:Name="Hover_LeftStick" Width="104" Height="104" Fill="#0EFFFFFF" Opacity="0"/>
+                        <Ellipse x:Name="Well_LeftStick" Width="94" Height="94" Fill="{StaticResource WellFill}" Stroke="#3A4560" StrokeThickness="1.5"/>
+                        <Ellipse Width="76" Height="76" Stroke="#262E42" StrokeThickness="1.5" IsHitTestVisible="False"/>
+                        <Ellipse x:Name="Glow_LeftStick" Width="66" Height="66" Fill="#807C6CFF" Opacity="0" IsHitTestVisible="False">
+                            <Ellipse.Effect><BlurEffect Radius="16"/></Ellipse.Effect>
+                        </Ellipse>
+                        <Grid x:Name="KnobGrid_LeftStick" Width="60" Height="60" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <Grid.RenderTransform><TranslateTransform x:Name="KnobT_LeftStick"/></Grid.RenderTransform>
+                            <Ellipse x:Name="KnobRing_LeftStick" Width="60" Height="60" Stroke="{StaticResource Brush.AccentHi}" StrokeThickness="2" Fill="#267C6CFF" Opacity="0"/>
+                            <Ellipse Width="54" Height="54" Fill="{StaticResource KnobFill}" Stroke="#62719A" StrokeThickness="1.5"/>
+                            <Ellipse Width="26" Height="26" Fill="#121621" Opacity="0.5"/>
+                        </Grid>
+                    </Grid>
+                </Button>
+
+                <!-- ===== Right stick ===== -->
+                <Button Tag="RightStick" Style="{StaticResource PadHit}" Canvas.Left="404" Canvas.Top="228" Width="104" Height="104"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="104" Height="104">
+                        <Ellipse x:Name="Hover_RightStick" Width="104" Height="104" Fill="#0EFFFFFF" Opacity="0"/>
+                        <Ellipse x:Name="Well_RightStick" Width="94" Height="94" Fill="{StaticResource WellFill}" Stroke="#3A4560" StrokeThickness="1.5"/>
+                        <Ellipse Width="76" Height="76" Stroke="#262E42" StrokeThickness="1.5" IsHitTestVisible="False"/>
+                        <Ellipse x:Name="Glow_RightStick" Width="66" Height="66" Fill="#807C6CFF" Opacity="0" IsHitTestVisible="False">
+                            <Ellipse.Effect><BlurEffect Radius="16"/></Ellipse.Effect>
+                        </Ellipse>
+                        <Grid x:Name="KnobGrid_RightStick" Width="60" Height="60" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                            <Grid.RenderTransform><TranslateTransform x:Name="KnobT_RightStick"/></Grid.RenderTransform>
+                            <Ellipse x:Name="KnobRing_RightStick" Width="60" Height="60" Stroke="{StaticResource Brush.AccentHi}" StrokeThickness="2" Fill="#267C6CFF" Opacity="0"/>
+                            <Ellipse Width="54" Height="54" Fill="{StaticResource KnobFill}" Stroke="#62719A" StrokeThickness="1.5"/>
+                            <Ellipse Width="26" Height="26" Fill="#121621" Opacity="0.5"/>
+                        </Grid>
+                    </Grid>
+                </Button>
+
+                <!-- ===== Stick clicks (L3 / R3) ===== -->
+                <Button Tag="LeftStickClick" Style="{StaticResource PadHit}" Canvas.Left="190" Canvas.Top="210" Width="38" Height="24"
+                        ToolTip="{Binding [control.LeftStickClick], Source={x:Static loc:Loc.Instance}}"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="38" Height="24">
+                        <Border CornerRadius="9" Background="{StaticResource BtnBaseFill}" BorderBrush="#6B77A0" BorderThickness="1.5"/>
+                        <Border x:Name="Hover_LeftStickClick" CornerRadius="9" Background="#22FFFFFF" Opacity="0"/>
+                        <Border x:Name="Active_LeftStickClick" CornerRadius="9" Background="{StaticResource Brush.Accent}" Opacity="0"/>
+                        <TextBlock Text="L3" FontSize="10.5" FontWeight="Bold" Foreground="#EEF1F8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+                <Button Tag="RightStickClick" Style="{StaticResource PadHit}" Canvas.Left="474" Canvas.Top="300" Width="38" Height="24"
+                        ToolTip="{Binding [control.RightStickClick], Source={x:Static loc:Loc.Instance}}"
+                        Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
+                    <Grid Width="38" Height="24">
+                        <Border CornerRadius="9" Background="{StaticResource BtnBaseFill}" BorderBrush="#6B77A0" BorderThickness="1.5"/>
+                        <Border x:Name="Hover_RightStickClick" CornerRadius="9" Background="#22FFFFFF" Opacity="0"/>
+                        <Border x:Name="Active_RightStickClick" CornerRadius="9" Background="{StaticResource Brush.Accent}" Opacity="0"/>
+                        <TextBlock Text="R3" FontSize="10.5" FontWeight="Bold" Foreground="#EEF1F8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Grid>
+                </Button>
+
+                <!-- D-pad center cap (covers the inner corners) -->
+                <Border Canvas.Left="234" Canvas.Top="268" Width="16" Height="16" CornerRadius="5" Background="#252C3E" BorderBrush="#3C4660" BorderThickness="1" IsHitTestVisible="False"/>
+                <Ellipse Canvas.Left="238.5" Canvas.Top="272.5" Width="7" Height="7" Fill="#161B27" IsHitTestVisible="False"/>
+            </Canvas>
+
+            <!-- ===== Indicator overlay: selection rings + bound dots ===== -->
+            <Canvas x:Name="Indicators" Width="640" Height="480" IsHitTestVisible="False">
+                <Ellipse x:Name="Ring_A" Canvas.Left="451" Canvas.Top="183" Width="50" Height="50" Stroke="#FFFFFF" StrokeThickness="2" Opacity="0"/>
+                <Ellipse x:Name="Ring_B" Canvas.Left="491" Canvas.Top="143" Width="50" Height="50" Stroke="#FFFFFF" StrokeThickness="2" Opacity="0"/>
+                <Ellipse x:Name="Ring_X" Canvas.Left="411" Canvas.Top="143" Width="50" Height="50" Stroke="#FFFFFF" StrokeThickness="2" Opacity="0"/>
+                <Ellipse x:Name="Ring_Y" Canvas.Left="451" Canvas.Top="103" Width="50" Height="50" Stroke="#FFFFFF" StrokeThickness="2" Opacity="0"/>
+                <Ellipse x:Name="Ring_Guide" Canvas.Left="291" Canvas.Top="95" Width="58" Height="58" Stroke="#FFFFFF" StrokeThickness="2" Opacity="0"/>
+                <Border x:Name="Ring_View" Canvas.Left="256" Canvas.Top="149" Width="42" Height="34" CornerRadius="12" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
+                <Border x:Name="Ring_Menu" Canvas.Left="342" Canvas.Top="149" Width="42" Height="34" CornerRadius="12" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
+                <Border x:Name="Ring_LeftBumper" Canvas.Left="96" Canvas.Top="71" Width="132" Height="48" CornerRadius="17" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                    <Border.RenderTransform><RotateTransform Angle="-8"/></Border.RenderTransform>
+                </Border>
+                <Border x:Name="Ring_RightBumper" Canvas.Left="412" Canvas.Top="71" Width="132" Height="48" CornerRadius="17" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                    <Border.RenderTransform><RotateTransform Angle="8"/></Border.RenderTransform>
+                </Border>
+                <Border x:Name="Ring_LeftTrigger" Canvas.Left="160" Canvas.Top="12" Width="106" Height="80" CornerRadius="22" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
+                <Border x:Name="Ring_RightTrigger" Canvas.Left="374" Canvas.Top="12" Width="106" Height="80" CornerRadius="22" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
+                <Border x:Name="Ring_Dpad" Canvas.Left="199" Canvas.Top="233" Width="86" Height="86" CornerRadius="20" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
+                <Ellipse x:Name="Ring_LeftStick" Canvas.Left="118" Canvas.Top="136" Width="108" Height="108" Stroke="#FFFFFF" StrokeThickness="2" Opacity="0"/>
+                <Ellipse x:Name="Ring_RightStick" Canvas.Left="402" Canvas.Top="226" Width="108" Height="108" Stroke="#FFFFFF" StrokeThickness="2" Opacity="0"/>
+                <Border x:Name="Ring_LeftStickClick" Canvas.Left="185" Canvas.Top="205" Width="48" Height="34" CornerRadius="14" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
+                <Border x:Name="Ring_RightStickClick" Canvas.Left="469" Canvas.Top="295" Width="48" Height="34" CornerRadius="14" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
+
+                <!-- Bound dots -->
+                <Ellipse x:Name="Dot_A" Canvas.Left="486" Canvas.Top="188" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_B" Canvas.Left="526" Canvas.Top="148" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_X" Canvas.Left="446" Canvas.Top="148" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_Y" Canvas.Left="486" Canvas.Top="108" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_Guide" Canvas.Left="333" Canvas.Top="99" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_View" Canvas.Left="290" Canvas.Top="146" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_Menu" Canvas.Left="376" Canvas.Top="146" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_LeftBumper" Canvas.Left="217" Canvas.Top="64" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_RightBumper" Canvas.Left="416" Canvas.Top="64" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_LeftTrigger" Canvas.Left="248" Canvas.Top="27" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_RightTrigger" Canvas.Left="462" Canvas.Top="27" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_DpadUp" Canvas.Left="237.5" Canvas.Top="247" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_DpadDown" Canvas.Left="237.5" Canvas.Top="297" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_DpadLeft" Canvas.Left="214" Canvas.Top="271.5" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_DpadRight" Canvas.Left="263" Canvas.Top="271.5" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_LeftStick" Canvas.Left="203" Canvas.Top="150" Width="11" Height="11" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_RightStick" Canvas.Left="487" Canvas.Top="240" Width="11" Height="11" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_LeftStickClick" Canvas.Left="221" Canvas.Top="202" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_RightStickClick" Canvas.Left="505" Canvas.Top="292" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+            </Canvas>
+        </Canvas>
+    </Viewbox>
+</UserControl>

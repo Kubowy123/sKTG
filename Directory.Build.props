@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <Version>26.1.0</Version>
+    <AssemblyVersion>26.1.0.0</AssemblyVersion>
+    <FileVersion>26.1.0.0</FileVersion>
+    <InformationalVersion>26.1.0</InformationalVersion>
+    <Company>Kubowy123</Company>
+    <Product>sKTG — SimpleKeyboardToGamepad</Product>
+    <Copyright>Copyright © 2026 Kubowy123</Copyright>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <Deterministic>true</Deterministic>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+</Project>

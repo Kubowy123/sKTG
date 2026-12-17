@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/sKTG.Core/sKTG.Core.csproj" />
+    <Project Path="src/sKTG/sKTG.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/sKTG.Tests/sKTG.Tests.csproj" />
+  </Folder>
+</Solution>
