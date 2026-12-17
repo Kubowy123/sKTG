@@ -1,11 +1,14 @@
 ﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using sKTG.Core.Engine;
 using sKTG.Core.Inputs;
@@ -35,11 +38,14 @@ public partial class MainWindow : Window
 
     private enum Page { Controller, Profiles, Settings }
 
+    private enum UpdateBannerMode { Hidden, Available, Downloading, Installing, Error }
+
     // core
     private ProfileStore _store = null!;
     private AppSettings _settings = null!;
     private GamepadService _service = null!;
     private InputHookService _hooks = null!;
+    private UpdateService? _updates;
     private EmulationEngine Engine => _service.Engine;
 
     // profiles
@@ -70,6 +76,23 @@ public partial class MainWindow : Window
     // dialog
     private TaskCompletionSource<bool>? _dialogTcs;
 
+    // updates
+    private readonly CancellationTokenSource _lifetimeCts = new();
+    private CancellationTokenSource? _downloadCts;
+    private DispatcherTimer? _updateStartupTimer;
+    private DispatcherTimer? _updatePeriodicTimer;
+    private UpdateInfo? _availableUpdate;
+    private string? _dismissedUpdateVersion;
+    private string? _verifiedInstallerPath;
+    private string? _verifiedInstallerVersion;
+    private bool _updateChecking;
+    private bool _updateDownloading;
+    private bool _updateInstalling;
+    private UpdateBannerMode _updateBannerMode = UpdateBannerMode.Hidden;
+    private string? _updateBannerErrorKey;
+    private UpdateUiStatus _updateSettingsStatus = UpdateUiStatus.Idle;
+    private int _updateProgressPercent = -1;
+
     // native
     private IntPtr _hwnd;
     private HwndSource? _hwndSource;
@@ -78,6 +101,7 @@ public partial class MainWindow : Window
 
     private static readonly Brush SuccessBrush = new SolidColorBrush(Color.FromRgb(0x3E, 0xD5, 0x98));
     private static readonly Brush WarningBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xB5, 0x47));
+    private static readonly Brush WarningSoftBrush = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xB5, 0x47));
     private static readonly Brush DangerBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x62, 0x74));
     private static readonly Brush DimBrush = new SolidColorBrush(Color.FromRgb(0x6C, 0x76, 0x8D));
 
@@ -96,6 +120,11 @@ public partial class MainWindow : Window
 
         _saveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(380) };
         _saveTimer.Tick += OnSaveTimerTick;
+
+        _updateStartupTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2.5) };
+        _updateStartupTimer.Tick += OnUpdateStartupTimerTick;
+        _updatePeriodicTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromHours(6) };
+        _updatePeriodicTimer.Tick += OnUpdatePeriodicTimerTick;
 
         InitializeCore();
         WireUi();
@@ -149,6 +178,8 @@ public partial class MainWindow : Window
 
         VersionText.Text = Loc.Instance.Format("sidebar.version", SystemIntegration.AppVersion);
         UpdateHotkeyHint();
+
+        _updates = new UpdateService(SystemIntegration.AppVersion);
     }
 
     private void WireUi()
@@ -184,6 +215,9 @@ public partial class MainWindow : Window
         SettingsPageView.HotkeyChanged += OnHotkeySettingChanged;
         SettingsPageView.HotkeyCaptureStarted += () => _suspendInput = true;
         SettingsPageView.HotkeyCaptureEnded += () => _suspendInput = false;
+        SettingsPageView.AutoUpdateCheckChanged += OnAutoUpdateSettingChanged;
+        SettingsPageView.UpdateCheckRequested += () => _ = CheckForUpdatesAsync(manual: true);
+        SettingsPageView.UpdateInstallRequested += () => _ = StartUpdateInstallAsync();
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -225,6 +259,12 @@ public partial class MainWindow : Window
 
         UpdateSettingsPage();
         Activate();
+
+        if (_settings.AutoUpdateCheck)
+        {
+            _updateStartupTimer?.Start();
+            _updatePeriodicTimer?.Start();
+        }
     }
 
     // ================================================================== hooks / engine plumbing
@@ -745,7 +785,12 @@ public partial class MainWindow : Window
             driverVersion: string.IsNullOrEmpty(driverVersion) ? null : driverVersion,
             dataDir: _store.DataDirectory,
             corruptSkipped: _store.LastSkippedProfileCount > 0,
-            version: SystemIntegration.AppVersion);
+            version: SystemIntegration.AppVersion,
+            autoUpdateCheck: _settings.AutoUpdateCheck);
+        SettingsPageView.SetUpdateState(
+            _updateSettingsStatus,
+            _availableUpdate?.Version,
+            Math.Max(0, _updateProgressPercent));
     }
 
     private void OnLanguageChanged()
@@ -757,6 +802,374 @@ public partial class MainWindow : Window
         UpdateStatusUi();
         _updatingToggle = false;
         UpdateSettingsPage();
+        RefreshUpdateBanner();
+    }
+
+    // ================================================================== auto-update
+
+    private void OnUpdateStartupTimerTick(object? sender, EventArgs e)
+    {
+        _updateStartupTimer?.Stop();
+        if (!_closing && _settings.AutoUpdateCheck)
+            _ = CheckForUpdatesAsync(manual: false);
+    }
+
+    private void OnUpdatePeriodicTimerTick(object? sender, EventArgs e)
+    {
+        if (!_closing && _settings.AutoUpdateCheck)
+            _ = CheckForUpdatesAsync(manual: false);
+    }
+
+    private void OnAutoUpdateSettingChanged(bool enabled)
+    {
+        if (_settings.AutoUpdateCheck == enabled) return;
+        _settings.AutoUpdateCheck = enabled;
+        SaveSettingsSafe();
+        SettingsPageView.SetAutoUpdateCheck(enabled);
+
+        if (enabled)
+        {
+            if (!_closing)
+            {
+                _updatePeriodicTimer?.Start();
+                _updateStartupTimer?.Start();
+            }
+        }
+        else
+        {
+            _updateStartupTimer?.Stop();
+            _updatePeriodicTimer?.Stop();
+        }
+        UpdateSettingsUpdateState();
+    }
+
+    private async Task CheckForUpdatesAsync(bool manual)
+    {
+        if (_closing || _updates is null || _updateChecking || _updateDownloading || _updateInstalling) return;
+        if (!manual && !_settings.AutoUpdateCheck) return;
+
+        _updateChecking = true;
+        if (manual)
+        {
+            _updateSettingsStatus = UpdateUiStatus.Checking;
+            UpdateSettingsUpdateState();
+        }
+
+        try
+        {
+            var result = await _updates.CheckAsync(_lifetimeCts.Token);
+            if (_closing) return;
+
+            if (result.Status == UpdateCheckStatus.UpdateAvailable && result.Update is { } info)
+            {
+                _availableUpdate = info;
+                _updateSettingsStatus = UpdateUiStatus.Available;
+                _updateProgressPercent = 0;
+                if (_dismissedUpdateVersion != info.Version &&
+                    _updateBannerMode is UpdateBannerMode.Hidden or UpdateBannerMode.Available or UpdateBannerMode.Error)
+                {
+                    _updateBannerMode = UpdateBannerMode.Available;
+                    _updateBannerErrorKey = null;
+                }
+            }
+            else
+            {
+                _availableUpdate = null;
+                _verifiedInstallerPath = null;
+                _verifiedInstallerVersion = null;
+                _updateSettingsStatus = UpdateUiStatus.UpToDate;
+                if (_updateBannerMode is UpdateBannerMode.Available or UpdateBannerMode.Error)
+                {
+                    _updateBannerMode = UpdateBannerMode.Hidden;
+                    _updateBannerErrorKey = null;
+                }
+            }
+
+            RefreshUpdateBanner();
+            UpdateSettingsUpdateState();
+        }
+        catch (OperationCanceledException)
+        {
+            // window is closing
+        }
+        catch (UpdateException)
+        {
+            if (manual && !_closing)
+            {
+                _updateSettingsStatus = UpdateUiStatus.CheckFailed;
+                UpdateSettingsUpdateState();
+            }
+        }
+        catch
+        {
+            if (manual && !_closing)
+            {
+                _updateSettingsStatus = UpdateUiStatus.CheckFailed;
+                UpdateSettingsUpdateState();
+            }
+        }
+        finally
+        {
+            _updateChecking = false;
+        }
+    }
+
+    private async Task StartUpdateInstallAsync()
+    {
+        if (_closing || _updates is null || _updateDownloading || _updateInstalling) return;
+        var update = _availableUpdate;
+        if (update is null)
+        {
+            _ = CheckForUpdatesAsync(manual: true);
+            return;
+        }
+
+        if (_verifiedInstallerPath is not null &&
+            _verifiedInstallerVersion == update.Version &&
+            File.Exists(_verifiedInstallerPath))
+        {
+            LaunchVerifiedInstaller(update, _verifiedInstallerPath);
+            return;
+        }
+
+        _updateDownloading = true;
+        _updateProgressPercent = 0;
+        _updateBannerErrorKey = null;
+        _updateBannerMode = UpdateBannerMode.Downloading;
+        _updateSettingsStatus = UpdateUiStatus.Downloading;
+        RefreshUpdateBanner();
+        UpdateSettingsUpdateState();
+
+        _downloadCts?.Dispose();
+        _downloadCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+        var token = _downloadCts.Token;
+
+        var progress = new Progress<UpdateProgress>(p =>
+        {
+            if (!_updateDownloading || _closing) return;
+            _updateProgressPercent = Math.Max(0, p.Percent);
+            RefreshUpdateBanner();
+            UpdateSettingsUpdateState();
+        });
+
+        string path;
+        try
+        {
+            path = await _updates.DownloadInstallerAsync(update, progress, token);
+        }
+        catch (OperationCanceledException)
+        {
+            _updateDownloading = false;
+            if (_closing) return;
+            _updateProgressPercent = 0;
+            _updateBannerMode = UpdateBannerMode.Available;
+            _updateSettingsStatus = UpdateUiStatus.Available;
+            RefreshUpdateBanner();
+            UpdateSettingsUpdateState();
+            return;
+        }
+        catch (UpdateException ex)
+        {
+            _updateDownloading = false;
+            if (_closing) return;
+            ShowUpdateError(ErrorKeyFor(ex.Kind));
+            return;
+        }
+        catch
+        {
+            _updateDownloading = false;
+            if (_closing) return;
+            ShowUpdateError("update.errorDownload");
+            return;
+        }
+
+        _updateDownloading = false;
+        if (_closing) return;
+
+        _verifiedInstallerPath = path;
+        _verifiedInstallerVersion = update.Version;
+        LaunchVerifiedInstaller(update, path);
+    }
+
+    private void LaunchVerifiedInstaller(UpdateInfo update, string path)
+    {
+        try
+        {
+            UpdateService.LaunchInstaller(path);
+        }
+        catch (UpdateException ex)
+        {
+            ShowUpdateError(ErrorKeyFor(ex.Kind));
+            return;
+        }
+        catch
+        {
+            ShowUpdateError("update.errorLaunch");
+            return;
+        }
+
+        _updateInstalling = true;
+        _updateBannerMode = UpdateBannerMode.Installing;
+        _updateBannerErrorKey = null;
+        _updateSettingsStatus = UpdateUiStatus.Installing;
+        RefreshUpdateBanner();
+        UpdateSettingsUpdateState();
+
+        // The installer kills any running sKTG instance before replacing files and relaunches it afterwards.
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            if (!_closing) Close();
+        }));
+    }
+
+    private static string ErrorKeyFor(UpdateErrorKind kind) => kind switch
+    {
+        UpdateErrorKind.ChecksumMismatch or UpdateErrorKind.MissingChecksums => "update.errorChecksum",
+        UpdateErrorKind.LaunchFailed => "update.errorLaunch",
+        _ => "update.errorDownload"
+    };
+
+    private void ShowUpdateError(string messageKey)
+    {
+        _updateBannerErrorKey = messageKey;
+        _updateBannerMode = UpdateBannerMode.Error;
+        _updateSettingsStatus = UpdateUiStatus.InstallFailed;
+        RefreshUpdateBanner();
+        UpdateSettingsUpdateState();
+    }
+
+    private void UpdateSettingsUpdateState()
+    {
+        if (SettingsPageView is null) return;
+        SettingsPageView.SetUpdateState(
+            _updateSettingsStatus,
+            _availableUpdate?.Version,
+            Math.Max(0, _updateProgressPercent));
+    }
+
+    private void RefreshUpdateBanner()
+    {
+        if (UpdateBanner is null) return;
+        var loc = Loc.Instance;
+        var update = _availableUpdate;
+        if (_updateBannerMode == UpdateBannerMode.Hidden || update is null)
+        {
+            UpdateBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        UpdateBanner.Visibility = Visibility.Visible;
+        UpdateBanner.BorderBrush = _updateBannerMode == UpdateBannerMode.Error ? WarningBrush : (Brush)FindResource("Brush.Accent");
+        UpdateBannerIconBg.Background = _updateBannerMode == UpdateBannerMode.Error ? WarningSoftBrush : (Brush)FindResource("Brush.AccentSoft");
+        UpdateBannerIcon.Foreground = _updateBannerMode == UpdateBannerMode.Error ? WarningBrush : (Brush)FindResource("Brush.AccentHi");
+        UpdateBannerIcon.Text = _updateBannerMode == UpdateBannerMode.Error ? "\uE783" : "\uE896";
+
+        UpdateBannerProgress.Visibility = Visibility.Collapsed;
+        UpdateBannerProgress.IsIndeterminate = false;
+        UpdateBannerProgress.Value = 0;
+
+        UpdateBannerPrimaryButton.Visibility = Visibility.Visible;
+        UpdateBannerPrimaryButton.IsEnabled = true;
+        UpdateBannerPrimaryIcon.Text = "\uE896";
+        UpdateBannerSecondaryButton.Visibility = Visibility.Visible;
+        UpdateBannerSecondaryButton.IsEnabled = true;
+        UpdateBannerCloseButton.Visibility = Visibility.Visible;
+
+        switch (_updateBannerMode)
+        {
+            case UpdateBannerMode.Available:
+                UpdateBannerTitle.Text = loc.Get("update.availableTitle");
+                UpdateBannerText.Text = loc.Format("update.availableBody", update.Version, SystemIntegration.AppVersion);
+                UpdateBannerPrimaryText.Text = loc.Get("update.install");
+                UpdateBannerSecondaryText.Text = loc.Get("update.later");
+                break;
+
+            case UpdateBannerMode.Downloading:
+            {
+                int percent = _updateProgressPercent;
+                UpdateBannerTitle.Text = loc.Get("update.downloadingTitle");
+                UpdateBannerText.Text = percent >= 0
+                    ? loc.Format("update.downloadingBody", update.Version, percent)
+                    : loc.Format("update.downloadingBodyUnknown", update.Version);
+                UpdateBannerProgress.Visibility = Visibility.Visible;
+                if (percent >= 0)
+                {
+                    UpdateBannerProgress.IsIndeterminate = false;
+                    UpdateBannerProgress.Value = Math.Clamp(percent, 0, 100);
+                }
+                else
+                {
+                    UpdateBannerProgress.IsIndeterminate = true;
+                }
+                UpdateBannerPrimaryText.Text = loc.Get("settings.downloadingUpdate");
+                UpdateBannerPrimaryButton.IsEnabled = false;
+                UpdateBannerSecondaryText.Text = loc.Get("update.cancel");
+                UpdateBannerCloseButton.Visibility = Visibility.Collapsed;
+                break;
+            }
+
+            case UpdateBannerMode.Installing:
+                UpdateBannerTitle.Text = loc.Get("update.installingTitle");
+                UpdateBannerText.Text = loc.Get("update.installingBody");
+                UpdateBannerPrimaryButton.Visibility = Visibility.Collapsed;
+                UpdateBannerSecondaryButton.Visibility = Visibility.Collapsed;
+                UpdateBannerCloseButton.Visibility = Visibility.Collapsed;
+                break;
+
+            case UpdateBannerMode.Error:
+                UpdateBannerTitle.Text = loc.Get("update.errorTitle");
+                UpdateBannerText.Text = loc.Get(_updateBannerErrorKey ?? "update.errorDownload");
+                UpdateBannerPrimaryIcon.Text = "\uE72C";
+                UpdateBannerPrimaryText.Text = loc.Get("update.retry");
+                UpdateBannerSecondaryText.Text = loc.Get("update.openGitHub");
+                break;
+        }
+    }
+
+    private void OnUpdateBannerPrimaryClick(object sender, RoutedEventArgs e)
+    {
+        if (_updateBannerMode is UpdateBannerMode.Available or UpdateBannerMode.Error)
+            _ = StartUpdateInstallAsync();
+    }
+
+    private void OnUpdateBannerSecondaryClick(object sender, RoutedEventArgs e)
+    {
+        switch (_updateBannerMode)
+        {
+            case UpdateBannerMode.Available:
+                DismissUpdateBanner();
+                break;
+            case UpdateBannerMode.Downloading:
+                try { _downloadCts?.Cancel(); } catch { /* ignored */ }
+                break;
+            case UpdateBannerMode.Error:
+                OpenExternalUrl(_availableUpdate?.HtmlUrl ?? SettingsPage.GitHubUrl + "/releases/latest");
+                break;
+        }
+    }
+
+    private void OnUpdateBannerCloseClick(object sender, RoutedEventArgs e) => DismissUpdateBanner();
+
+    private void DismissUpdateBanner()
+    {
+        if (_updateBannerMode is UpdateBannerMode.Downloading or UpdateBannerMode.Installing) return;
+        if (_updateBannerMode == UpdateBannerMode.Available && _availableUpdate is not null)
+            _dismissedUpdateVersion = _availableUpdate.Version;
+        _updateBannerErrorKey = null;
+        _updateBannerMode = UpdateBannerMode.Hidden;
+        RefreshUpdateBanner();
+    }
+
+    private static void OpenExternalUrl(string url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch
+        {
+            // opening a browser must never crash the app
+        }
     }
 
     // ================================================================== navigation / window chrome
@@ -858,6 +1271,11 @@ public partial class MainWindow : Window
 
         try { _saveTimer.Stop(); FlushProfileSave(); } catch { /* ignored */ }
         SaveSettingsSafe();
+
+        try { _updateStartupTimer?.Stop(); _updatePeriodicTimer?.Stop(); } catch { /* ignored */ }
+        try { _lifetimeCts.Cancel(); } catch { /* ignored */ }
+        try { _downloadCts?.Cancel(); } catch { /* ignored */ }
+        try { _updates?.Dispose(); } catch { /* ignored */ }
 
         Loc.Instance.LanguageChanged -= OnLanguageChanged;
         try { SettingsPageView?.CancelCapture(); } catch { /* ignored */ }

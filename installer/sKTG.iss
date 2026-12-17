@@ -3,11 +3,11 @@
 ;   dotnet publish src\sKTG\sKTG.csproj -c Release -r win-x64 --self-contained true ^
 ;     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts\publish
 ;   & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\sKTG.iss
-; Output: artifacts\installer\sKTG-Setup-26.1.2.exe
+; Output: artifacts\installer\sKTG-Setup-26.2.0.exe
 
 #define AppName "sKTG"
 #define AppLongName "sKTG — SimpleKeyboardToGamepad"
-#define AppVersion "26.1.2"
+#define AppVersion "26.2.0"
 #define AppPublisher "Kubowy123"
 #define AppUrl "https://github.com/Kubowy123/sKTG"
 #define AppExe "sKTG.exe"
@@ -22,7 +22,7 @@ AppPublisher={#AppPublisher}
 AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}
 AppUpdatesURL={#AppUrl}/releases
-VersionInfoVersion=26.1.2.0
+VersionInfoVersion=26.2.0.0
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppLongName} installer
 VersionInfoProductName={#AppLongName}
@@ -77,6 +77,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 Filename: "{tmp}\{#DriverSetup}"; Parameters: "/quiet /norestart"; StatusMsg: "{cm:DriverStatus}"; Flags: waituntilterminated runhidden; Check: NeedsViGEmBus
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
 
 [UninstallRun]
 Filename: "{app}\{#AppExe}"; Parameters: "--cleanup"; Flags: runhidden waituntilterminated; RunOnceId: "sKTGCleanup"
@@ -93,6 +94,12 @@ const
 function NeedsViGEmBus(): Boolean;
 begin
   Result := not RegKeyExists(HKLM64, ViGEmBusServiceKey);
+end;
+
+function ShouldRelaunch(): Boolean;
+begin
+  // The in-app updater starts Setup silently with /RELAUNCH=1 and expects sKTG to come back afterwards.
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
 end;
 
 procedure KillRunningApp();

@@ -1,5 +1,19 @@
 # Changelog
 
+## 26.2.0
+
+### Added
+
+- Automatic update checks: sKTG quietly looks for a newer GitHub release on startup and every few
+  hours. Automatic checking can be turned off in Settings, while manual checks stay available.
+- Corner update card (with an **Update** button and a **Later** button) that downloads the new
+  installer, shows progress with cancel support, verifies its SHA-256 checksum from `SHA256SUMS`,
+  and launches the installer; sKTG restarts automatically once the update is installed.
+- **Settings → Updates** card with the current update status, a **Check now** button, an **Update**
+  button when a release is available, and a toggle for automatic checks.
+- The installer supports `/RELAUNCH=1` for silent in-app updates so the updated app starts again
+  after the swap.
+
 ## 26.1.2
 
 ### Fixed

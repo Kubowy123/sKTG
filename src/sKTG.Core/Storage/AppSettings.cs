@@ -37,6 +37,9 @@ public sealed class AppSettings
     /// </summary>
     public bool SuppressGameBar { get; set; } = true;
 
+    /// <summary>When true, sKTG quietly checks GitHub for a newer release on startup and periodically.</summary>
+    public bool AutoUpdateCheck { get; set; } = true;
+
     public void Normalize()
     {
         SchemaVersion = CurrentSchemaVersion;

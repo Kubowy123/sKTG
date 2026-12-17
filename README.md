@@ -35,6 +35,9 @@ injection.
   display language in Settings.
 - **Quiet about Windows popups** — optionally stop Windows from opening the “ms-gamingoverlay”
   (“Get an app to open this link”) popup when the Guide button is pressed.
+- **Automatic updates** — sKTG checks GitHub for newer releases and shows a corner card with an
+  **Update** button; the installer is downloaded, verified against `SHA256SUMS` and launched for you
+  (you can turn automatic checks off in Settings).
 - **Clean uninstall** — the installer removes the driver fallback, the autostart entry and the app.
 
 ## Screenshots
@@ -45,7 +48,7 @@ injection.
 
 ## Download & install
 
-1. Download **`sKTG-Setup-26.1.2.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Download **`sKTG-Setup-26.2.0.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Run it. The installer is self-contained: the .NET runtime and the official ViGEmBus 1.22.0 driver
    are bundled, so no additional downloads are needed.
 3. Windows may show a SmartScreen warning because the build is not code-signed — choose
