@@ -275,7 +275,7 @@
                 </Button>
 
                 <!-- ===== Stick clicks (L3 / R3) ===== -->
-                <Button Tag="LeftStickClick" Style="{StaticResource PadHit}" Canvas.Left="190" Canvas.Top="210" Width="38" Height="24"
+                <Button Tag="LeftStickClick" Style="{StaticResource PadHit}" Canvas.Left="153" Canvas.Top="250" Width="38" Height="24"
                         ToolTip="{Binding [control.LeftStickClick], Source={x:Static loc:Loc.Instance}}"
                         Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
                     <Grid Width="38" Height="24">
@@ -285,7 +285,7 @@
                         <TextBlock Text="L3" FontSize="10.5" FontWeight="Bold" Foreground="#EEF1F8" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Grid>
                 </Button>
-                <Button Tag="RightStickClick" Style="{StaticResource PadHit}" Canvas.Left="474" Canvas.Top="300" Width="38" Height="24"
+                <Button Tag="RightStickClick" Style="{StaticResource PadHit}" Canvas.Left="437" Canvas.Top="340" Width="38" Height="24"
                         ToolTip="{Binding [control.RightStickClick], Source={x:Static loc:Loc.Instance}}"
                         Click="OnControlClick" MouseEnter="OnControlEnter" MouseLeave="OnControlLeave">
                     <Grid Width="38" Height="24">
@@ -321,29 +321,29 @@
                 <Border x:Name="Ring_Dpad" Canvas.Left="199" Canvas.Top="233" Width="86" Height="86" CornerRadius="20" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
                 <Ellipse x:Name="Ring_LeftStick" Canvas.Left="118" Canvas.Top="136" Width="108" Height="108" Stroke="#FFFFFF" StrokeThickness="2" Opacity="0"/>
                 <Ellipse x:Name="Ring_RightStick" Canvas.Left="402" Canvas.Top="226" Width="108" Height="108" Stroke="#FFFFFF" StrokeThickness="2" Opacity="0"/>
-                <Border x:Name="Ring_LeftStickClick" Canvas.Left="185" Canvas.Top="205" Width="48" Height="34" CornerRadius="14" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
-                <Border x:Name="Ring_RightStickClick" Canvas.Left="469" Canvas.Top="295" Width="48" Height="34" CornerRadius="14" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
+                <Border x:Name="Ring_LeftStickClick" Canvas.Left="148" Canvas.Top="245" Width="48" Height="34" CornerRadius="14" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
+                <Border x:Name="Ring_RightStickClick" Canvas.Left="432" Canvas.Top="335" Width="48" Height="34" CornerRadius="14" BorderBrush="#FFFFFF" BorderThickness="2" Opacity="0"/>
 
-                <!-- Bound dots -->
-                <Ellipse x:Name="Dot_A" Canvas.Left="486" Canvas.Top="188" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_B" Canvas.Left="526" Canvas.Top="148" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_X" Canvas.Left="446" Canvas.Top="148" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_Y" Canvas.Left="486" Canvas.Top="108" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_Guide" Canvas.Left="333" Canvas.Top="99" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_View" Canvas.Left="290" Canvas.Top="146" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_Menu" Canvas.Left="376" Canvas.Top="146" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_LeftBumper" Canvas.Left="217" Canvas.Top="64" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_RightBumper" Canvas.Left="416" Canvas.Top="64" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_LeftTrigger" Canvas.Left="248" Canvas.Top="27" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_RightTrigger" Canvas.Left="462" Canvas.Top="27" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_DpadUp" Canvas.Left="237.5" Canvas.Top="247" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_DpadDown" Canvas.Left="237.5" Canvas.Top="297" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_DpadLeft" Canvas.Left="214" Canvas.Top="271.5" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_DpadRight" Canvas.Left="263" Canvas.Top="271.5" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_LeftStick" Canvas.Left="203" Canvas.Top="150" Width="11" Height="11" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_RightStick" Canvas.Left="487" Canvas.Top="240" Width="11" Height="11" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_LeftStickClick" Canvas.Left="221" Canvas.Top="202" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
-                <Ellipse x:Name="Dot_RightStickClick" Canvas.Left="505" Canvas.Top="292" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <!-- Bound dots: centred on the 45° top-right rim of each control -->
+                <Ellipse x:Name="Dot_A" Canvas.Left="484.2" Canvas.Top="190.8" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_B" Canvas.Left="524.2" Canvas.Top="150.8" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_X" Canvas.Left="444.2" Canvas.Top="150.8" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_Y" Canvas.Left="484.2" Canvas.Top="110.8" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_Guide" Canvas.Left="331.1" Canvas.Top="103.9" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_View" Canvas.Left="287.8" Canvas.Top="153.2" Width="8" Height="8" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_Menu" Canvas.Left="373.8" Canvas.Top="153.2" Width="8" Height="8" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_LeftBumper" Canvas.Left="211.3" Canvas.Top="69.6" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_RightBumper" Canvas.Left="419.7" Canvas.Top="69.6" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_LeftTrigger" Canvas.Left="250.2" Canvas.Top="18.8" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_RightTrigger" Canvas.Left="464.2" Canvas.Top="18.8" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_DpadUp" Canvas.Left="237.5" Canvas.Top="247.5" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_DpadDown" Canvas.Left="237.5" Canvas.Top="295.5" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_DpadLeft" Canvas.Left="213.5" Canvas.Top="271.5" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_DpadRight" Canvas.Left="261.5" Canvas.Top="271.5" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_LeftStick" Canvas.Left="200.2" Canvas.Top="151.8" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_RightStick" Canvas.Left="484.2" Canvas.Top="241.8" Width="10" Height="10" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_LeftStickClick" Canvas.Left="183.9" Canvas.Top="248.1" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
+                <Ellipse x:Name="Dot_RightStickClick" Canvas.Left="467.9" Canvas.Top="338.1" Width="9" Height="9" Fill="#C4BCFF" Stroke="#0E1016" StrokeThickness="1.5" Opacity="0"/>
             </Canvas>
         </Canvas>
     </Viewbox>

@@ -1,5 +1,16 @@
 # Changelog
 
+## 26.1.1
+
+### Fixed
+
+- Controller view: bound-input dots are now aligned consistently on the top-right rim of each
+  control instead of floating or overlapping nearby elements.
+- Stick-click badges (L3/R3) no longer overlap the stick wells or selection rings — they sit
+  cleanly below each stick.
+- D-pad binding dots are evenly spaced, and trigger/bumper dots follow the rounded outlines of
+  their controls.
+
 ## 26.1.0 — first public release
 
 ### Added

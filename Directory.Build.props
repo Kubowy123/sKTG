@@ -1,9 +1,9 @@
 <Project>
   <PropertyGroup>
-    <Version>26.1.0</Version>
-    <AssemblyVersion>26.1.0.0</AssemblyVersion>
-    <FileVersion>26.1.0.0</FileVersion>
-    <InformationalVersion>26.1.0</InformationalVersion>
+    <Version>26.1.1</Version>
+    <AssemblyVersion>26.1.1.0</AssemblyVersion>
+    <FileVersion>26.1.1.0</FileVersion>
+    <InformationalVersion>26.1.1</InformationalVersion>
     <Company>Kubowy123</Company>
     <Product>sKTG — SimpleKeyboardToGamepad</Product>
     <Copyright>Copyright © 2026 Kubowy123</Copyright>
