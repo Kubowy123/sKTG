@@ -34,6 +34,9 @@ bez wstrzykiwania kodu.
   (domyślnie `Ctrl + Alt + G`) natychmiast wyłączają wirtualny pad.
 - **Angielski, polski, System** — język zmienisz pigułkami EN/PL w nagłówku lub w Ustawieniach,
   wybierając „System”, aby podążać za językiem Windows.
+- **Blokada wejścia** — przekazuje klawiaturę i mysz do wirtualnego pada, nawet gdy aktywna jest
+  inna aplikacja, a okno sKTG pozostaje sprawne i `Alt + Tab` działa. 3-sekundowe bezpieczne
+  odliczanie ostrzega o skrócie awaryjnym (domyślnie `Ctrl + Alt + Q`, do zmiany w Ustawieniach).
 - **Spokój z okienkami Windows** — opcjonalnie blokuje okno „Pobierz aplikację, aby otworzyć ten
   link” (`ms-gamingoverlay`) po naciśnięciu przycisku Guide.
 - **Automatyczne aktualizacje** — sKTG sprawdza na GitHubie nowsze wydania i pokazuje w rogu okno z
@@ -43,13 +46,13 @@ bez wstrzykiwania kodu.
 
 ## Zrzuty ekranu
 
-| Panel przypisywania | Profile | Ustawienia |
-| --- | --- | --- |
-| ![Przypisywanie](docs/screenshots/tuning.png) | ![Profile](docs/screenshots/profiles.png) | ![Ustawienia](docs/screenshots/settings.png) |
+| Panel przypisywania | Profile | Ustawienia | Blokada wejścia |
+| --- | --- | --- | --- |
+| ![Przypisywanie](docs/screenshots/tuning.png) | ![Profile](docs/screenshots/profiles.png) | ![Ustawienia](docs/screenshots/settings.png) | ![Blokada wejścia](docs/screenshots/input-lock.png) |
 
 ## Pobieranie i instalacja
 
-1. Pobierz **`sKTG-Setup-26.2.0.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Pobierz **`sKTG-Setup-26.3.0.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Uruchom go. Instalator jest samowystarczalny: zawiera środowisko .NET i oficjalny sterownik
    ViGEmBus 1.22.0, więc niczego nie trzeba dociągać.
 3. Windows może pokazać ostrzeżenie SmartScreen, bo plik nie jest podpisany — wybierz
@@ -95,6 +98,8 @@ Te same dwie martwe strefy działają dla analogowych triggerów, razem z czuło
   elementów używających tego samego wejścia.
 - **Gdzie są dane?** `%APPDATA%\sKTG` (profile, ustawienia, log błędów). W Ustawieniach jest przycisk
   otwierający ten folder.
+- **Blokada wejścia nie puszcza?** Naciśnij skrót awaryjny (domyślnie `Ctrl + Alt + Q`), wróć do
+  sKTG przez `Alt + Tab` i kliknij przycisk na banerze albo wyłącz pad.
 - **Okno Xbox Game Bar** — przełącznik w Ustawieniach steruje podmianą `ms-gamingoverlay`. Zmienia
   wyłącznie ustawienia Twojego konta w rejestrze.
 

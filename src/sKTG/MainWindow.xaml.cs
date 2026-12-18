@@ -76,6 +76,12 @@ public partial class MainWindow : Window
     // dialog
     private TaskCompletionSource<bool>? _dialogTcs;
 
+    // input lock
+    private DispatcherTimer? _lockCountdownTimer;
+    private readonly Stopwatch _lockCountdownClock = new();
+    private const int InputLockCountdownSeconds = 3;
+    private bool _inputLocked;
+
     // updates
     private readonly CancellationTokenSource _lifetimeCts = new();
     private CancellationTokenSource? _downloadCts;
@@ -125,6 +131,8 @@ public partial class MainWindow : Window
         _updateStartupTimer.Tick += OnUpdateStartupTimerTick;
         _updatePeriodicTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromHours(6) };
         _updatePeriodicTimer.Tick += OnUpdatePeriodicTimerTick;
+        _lockCountdownTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
+        _lockCountdownTimer.Tick += OnLockCountdownTick;
 
         InitializeCore();
         WireUi();
@@ -175,6 +183,8 @@ public partial class MainWindow : Window
         _hooks.InputUp += OnHookInputUp;
         _hooks.Wheel += OnHookWheel;
         _hooks.MouseMoved += OnHookMouseMoved;
+        _hooks.EmergencyHotkeyPressed += OnEmergencyHotkeyPressed;
+        _hooks.AltTabRequested += OnAltTabRequested;
 
         VersionText.Text = Loc.Instance.Format("sidebar.version", SystemIntegration.AppVersion);
         UpdateHotkeyHint();
@@ -196,6 +206,7 @@ public partial class MainWindow : Window
 
         ControllerPageView.ControlSelected += OnPadControlSelected;
         ControllerPageView.TurnOnRequested += (_, _) => SetGamepadEnabled(true);
+        ControllerPageView.InputLockRequested += (_, _) => OnInputLockRequested();
 
         ProfilesPageView.NewRequested += CreateNewProfile;
         ProfilesPageView.ProfileSelectedForDetails += p =>
@@ -213,8 +224,9 @@ public partial class MainWindow : Window
         SettingsPageView.StartupChanged += OnStartupSettingChanged;
         SettingsPageView.GameBarSuppressionChanged += OnGameBarSettingChanged;
         SettingsPageView.HotkeyChanged += OnHotkeySettingChanged;
-        SettingsPageView.HotkeyCaptureStarted += () => _suspendInput = true;
-        SettingsPageView.HotkeyCaptureEnded += () => _suspendInput = false;
+        SettingsPageView.EmergencyHotkeyChanged += OnEmergencyHotkeySettingChanged;
+        SettingsPageView.HotkeyCaptureStarted += OnHotkeyCaptureStarted;
+        SettingsPageView.HotkeyCaptureEnded += OnHotkeyCaptureEnded;
         SettingsPageView.AutoUpdateCheckChanged += OnAutoUpdateSettingChanged;
         SettingsPageView.UpdateCheckRequested += () => _ = CheckForUpdatesAsync(manual: true);
         SettingsPageView.UpdateInstallRequested += () => _ = StartUpdateInstallAsync();
@@ -253,6 +265,7 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _hooks.Install(this);
+        UpdateInputLockUi();
 
         if (_settings.EmulationEnabled) SetGamepadEnabled(true);
         else UpdateStatusUi();
@@ -271,29 +284,29 @@ public partial class MainWindow : Window
 
     private void OnHookInputDown(InputId id)
     {
-        if (_suspendInput) return;
+        if (_suspendInput && !_inputLocked) return;
         Engine.InputDown(id);
-        ControllerPageView.Panel.HandleInputDown(id);
+        if (!_inputLocked && !_suspendInput) ControllerPageView.Panel.HandleInputDown(id);
     }
 
     private void OnHookInputUp(InputId id)
     {
-        if (_suspendInput) return;
+        if (_suspendInput && !_inputLocked) return;
         Engine.InputUp(id);
     }
 
     private void OnHookWheel(InputId id)
     {
-        if (_suspendInput) return;
+        if (_suspendInput && !_inputLocked) return;
         Engine.Wheel(id);
-        ControllerPageView.Panel.HandleInputDown(id);
+        if (!_inputLocked && !_suspendInput) ControllerPageView.Panel.HandleInputDown(id);
     }
 
     private void OnHookMouseMoved(int dx, int dy)
     {
-        if (_suspendInput) return;
+        if (_suspendInput && !_inputLocked) return;
         Engine.AddMouseDelta(dx, dy);
-        ControllerPageView.Panel.HandleMouseMoved(dx, dy);
+        if (!_inputLocked && !_suspendInput) ControllerPageView.Panel.HandleMouseMoved(dx, dy);
     }
 
     private void OnEngineStateChanged(GamepadState state)
@@ -365,6 +378,9 @@ public partial class MainWindow : Window
         var status = _service.Status;
         var loc = Loc.Instance;
 
+        // Safety: if the virtual gamepad stops while Input Lock is active, release input immediately.
+        if (_inputLocked && status != GamepadStatus.Running) ReleaseInputLock();
+
         _updatingToggle = true;
         GamepadToggle.IsChecked = status == GamepadStatus.Running;
         _updatingToggle = false;
@@ -396,7 +412,7 @@ public partial class MainWindow : Window
         ControllerPageView.SetStatus(status, _service.ErrorMessage);
         ControllerPageView.PadView.SetEmulationOn(status == GamepadStatus.Running);
 
-        if (status is GamepadStatus.DriverMissing or GamepadStatus.Error && _settings.EmulationEnabled)
+        if ((status is GamepadStatus.DriverMissing or GamepadStatus.Error) && _settings.EmulationEnabled)
         {
             _settings.EmulationEnabled = false;
             SaveSettingsSafe();
@@ -718,6 +734,11 @@ public partial class MainWindow : Window
             UpdateSettingsPage();
             return;
         }
+        if (_settings.EmergencyHotkeyModifiers == modifiers && _settings.EmergencyHotkeyKey == key)
+        {
+            UpdateSettingsPage();
+            return;
+        }
 
         int oldModifiers = _settings.HotkeyModifiers;
         int oldKey = _settings.HotkeyKey;
@@ -736,6 +757,48 @@ public partial class MainWindow : Window
 
         UpdateHotkeyHint();
         UpdateSettingsPage();
+    }
+
+    private void OnEmergencyHotkeySettingChanged(int modifiers, int key)
+    {
+        if (_settings.EmergencyHotkeyModifiers == modifiers && _settings.EmergencyHotkeyKey == key)
+        {
+            UpdateSettingsPage();
+            return;
+        }
+        if (_settings.HotkeyModifiers == modifiers && _settings.HotkeyKey == key)
+        {
+            UpdateSettingsPage();
+            return;
+        }
+
+        _settings.EmergencyHotkeyModifiers = modifiers;
+        _settings.EmergencyHotkeyKey = key;
+        SaveSettingsSafe();
+
+        if (_inputLocked) _hooks.SetInputLock(true, modifiers, key);
+        UpdateInputLockUi();
+        UpdateSettingsPage();
+    }
+
+    private void OnHotkeyCaptureStarted()
+    {
+        _suspendInput = true;
+        // Temporarily release the registered shortcut so pressing it while capturing reaches
+        // sKTG and can be validated (for example against the Input Lock emergency shortcut).
+        if (_hotkeyRegistered && _hwnd != IntPtr.Zero)
+        {
+            try { SystemIntegration.UnregisterHotKey(_hwnd, SystemIntegration.HotkeyId); } catch { /* ignored */ }
+            _hotkeyRegistered = false;
+        }
+    }
+
+    private void OnHotkeyCaptureEnded()
+    {
+        _suspendInput = false;
+        if (_closing || _hwnd == IntPtr.Zero) return;
+        if (!_hotkeyRegistered)
+            TryRegisterHotkey(_settings.HotkeyModifiers, _settings.HotkeyKey);
     }
 
     private bool TryRegisterHotkey(int modifiers, int key)
@@ -781,6 +844,8 @@ public partial class MainWindow : Window
             suppressGameBar: _settings.SuppressGameBar,
             hotkeyModifiers: _settings.HotkeyModifiers,
             hotkeyKey: _settings.HotkeyKey,
+            emergencyHotkeyModifiers: _settings.EmergencyHotkeyModifiers,
+            emergencyHotkeyKey: _settings.EmergencyHotkeyKey,
             driverInstalled: driverVersion is not null,
             driverVersion: string.IsNullOrEmpty(driverVersion) ? null : driverVersion,
             dataDir: _store.DataDirectory,
@@ -797,12 +862,191 @@ public partial class MainWindow : Window
     {
         VersionText.Text = Loc.Instance.Format("sidebar.version", SystemIntegration.AppVersion);
         UpdateHotkeyHint();
+        UpdateInputLockUi();
         UpdateHeaderLanguagePills();
         _updatingToggle = true;
         UpdateStatusUi();
         _updatingToggle = false;
         UpdateSettingsPage();
         RefreshUpdateBanner();
+        if (LockDialogOverlay.Visibility == Visibility.Visible) RefreshLockDialogTexts();
+    }
+
+    // ================================================================== input lock
+
+    private void OnInputLockRequested()
+    {
+        if (_closing || _service is null || _hooks is null) return;
+        if (_inputLocked)
+        {
+            ExitInputLock();
+            return;
+        }
+        if (DialogOverlay.Visibility == Visibility.Visible || LockDialogOverlay.Visibility == Visibility.Visible) return;
+
+        SettingsPageView.CancelCapture();
+        ControllerPageView.Panel.CancelCapture();
+        _suspendInput = false;
+
+        ShowLockDialog();
+    }
+
+    private void ShowLockDialog()
+    {
+        LockDialogError.Visibility = Visibility.Collapsed;
+        LockConfirmButton.IsEnabled = false;
+        LockCountdownProgress.Value = 0;
+        LockDialogOverlay.Visibility = Visibility.Visible;
+        RefreshLockDialogTexts();
+        UpdateLockCountdown(0);
+        _lockCountdownClock.Restart();
+        _lockCountdownTimer?.Start();
+    }
+
+    private void RefreshLockDialogTexts()
+    {
+        var loc = Loc.Instance;
+        LockDialogTitle.Text = loc.Get("lock.dialogTitle");
+        LockDialogBody.Text = loc.Get("lock.dialogBody");
+        LockDialogWarningTitle.Text = loc.Get("lock.dialogWarningTitle");
+        LockDialogWarningBody.Text = loc.Get("lock.dialogWarningBody");
+        LockDialogNote.Text = loc.Get("lock.dialogNote");
+        LockWarningShortcutText.Text = HotkeyFormatter.Format(
+            _settings.EmergencyHotkeyModifiers, _settings.EmergencyHotkeyKey);
+        LockCancelButtonText.Text = loc.Get("dialog.cancel");
+        LockDialogError.Text = loc.Get("lock.dialogErrorHooks");
+        if (LockConfirmButton.IsEnabled)
+        {
+            LockConfirmButtonText.Text = loc.Get("lock.dialogConfirm");
+            LockCountdownText.Text = loc.Get("lock.countdownReady");
+        }
+    }
+
+    private void OnLockCountdownTick(object? sender, EventArgs e)
+    {
+        if (LockDialogOverlay.Visibility != Visibility.Visible)
+        {
+            _lockCountdownTimer?.Stop();
+            return;
+        }
+        UpdateLockCountdown(_lockCountdownClock.Elapsed.TotalSeconds);
+    }
+
+    private void UpdateLockCountdown(double elapsedSeconds)
+    {
+        var loc = Loc.Instance;
+        double elapsed = Math.Clamp(elapsedSeconds, 0, InputLockCountdownSeconds);
+        LockCountdownProgress.Value = elapsed / InputLockCountdownSeconds * 100.0;
+
+        if (elapsed >= InputLockCountdownSeconds)
+        {
+            _lockCountdownTimer?.Stop();
+            LockConfirmButton.IsEnabled = true;
+            LockConfirmButtonText.Text = loc.Get("lock.dialogConfirm");
+            LockCountdownText.Text = loc.Get("lock.countdownReady");
+            return;
+        }
+
+        int remaining = Math.Max(1, (int)Math.Ceiling(InputLockCountdownSeconds - elapsed));
+        LockCountdownProgress.Value = elapsed / InputLockCountdownSeconds * 100.0;
+        LockConfirmButton.IsEnabled = false;
+        LockConfirmButtonText.Text = loc.Format("lock.dialogConfirmCountdown", remaining);
+        LockCountdownText.Text = loc.Format("lock.countdownText", remaining);
+    }
+
+    private void CloseLockDialog()
+    {
+        _lockCountdownTimer?.Stop();
+        _lockCountdownClock.Reset();
+        LockDialogOverlay.Visibility = Visibility.Collapsed;
+        LockConfirmButton.IsEnabled = false;
+        LockDialogError.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnLockCancelClick(object sender, RoutedEventArgs e) => CloseLockDialog();
+
+    private void OnLockConfirmClick(object sender, RoutedEventArgs e)
+    {
+        if (LockDialogOverlay.Visibility != Visibility.Visible || !LockConfirmButton.IsEnabled) return;
+        TryActivateInputLock();
+    }
+
+    private void TryActivateInputLock()
+    {
+        if (_closing || _inputLocked || _service is null || _hooks is null) return;
+        if (!_hooks.IsInstalled)
+        {
+            LockDialogError.Text = Loc.Instance.Get("lock.dialogErrorHooks");
+            LockDialogError.Visibility = Visibility.Visible;
+            return;
+        }
+        if (_service.Status != GamepadStatus.Running)
+        {
+            SetGamepadEnabled(true);
+            if (_service.Status != GamepadStatus.Running)
+            {
+                CloseLockDialog();
+                UpdateStatusUi();
+                return;
+            }
+        }
+        if (!_hooks.SetInputLock(true, _settings.EmergencyHotkeyModifiers, _settings.EmergencyHotkeyKey))
+        {
+            LockDialogError.Text = Loc.Instance.Get("lock.dialogErrorHooks");
+            LockDialogError.Visibility = Visibility.Visible;
+            return;
+        }
+
+        _inputLocked = true;
+        Engine.ResetTransient();
+        CloseLockDialog();
+        UpdateInputLockUi();
+    }
+
+    private void OnEmergencyHotkeyPressed()
+    {
+        if (!_inputLocked) return;
+        try
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(ExitInputLock));
+        }
+        catch
+        {
+            // dispatcher is shutting down
+        }
+    }
+
+    private void OnAltTabRequested(bool reverse)
+    {
+        try
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() =>
+            {
+                if (!_closing) InputHookService.InjectAltTab(reverse);
+            }));
+        }
+        catch
+        {
+            // dispatcher is shutting down
+        }
+    }
+
+    private void ExitInputLock() => ReleaseInputLock();
+
+    private void ReleaseInputLock()
+    {
+        if (!_inputLocked) return;
+        _inputLocked = false;
+        try { _hooks?.SetInputLock(false, _settings.EmergencyHotkeyModifiers, _settings.EmergencyHotkeyKey); } catch { /* ignored */ }
+        Engine.ResetTransient();
+        UpdateInputLockUi();
+    }
+
+    private void UpdateInputLockUi()
+    {
+        if (ControllerPageView is null || _settings is null) return;
+        string shortcut = HotkeyFormatter.Format(_settings.EmergencyHotkeyModifiers, _settings.EmergencyHotkeyKey);
+        ControllerPageView.SetInputLockState(_inputLocked, shortcut);
     }
 
     // ================================================================== auto-update
@@ -1228,6 +1472,12 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && LockDialogOverlay.Visibility == Visibility.Visible)
+        {
+            CloseLockDialog();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Escape && DialogOverlay.Visibility == Visibility.Visible)
         {
             CloseDialog(false);
@@ -1256,7 +1506,7 @@ public partial class MainWindow : Window
     {
         if (msg == SystemIntegration.WmHotkey && wParam.ToInt32() == SystemIntegration.HotkeyId)
         {
-            if (!_suspendInput) ToggleGamepad();
+            if (!_suspendInput && !_inputLocked) ToggleGamepad();
             handled = true;
         }
         return IntPtr.Zero;
@@ -1268,6 +1518,10 @@ public partial class MainWindow : Window
     {
         if (_closing) return;
         _closing = true;
+
+        try { _lockCountdownTimer?.Stop(); } catch { /* ignored */ }
+        try { CloseLockDialog(); } catch { /* ignored */ }
+        try { ReleaseInputLock(); } catch { /* ignored */ }
 
         try { _saveTimer.Stop(); FlushProfileSave(); } catch { /* ignored */ }
         SaveSettingsSafe();

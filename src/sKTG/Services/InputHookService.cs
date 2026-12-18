@@ -3,24 +3,33 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using sKTG.Core.Inputs;
+using sKTG.Core.Storage;
 
 namespace sKTG.Services;
 
 /// <summary>
 /// Global low-level keyboard and mouse hooks (buttons, wheel) plus Raw Input for relative mouse
-/// movement. Hooks never block or swallow input — every event is passed through to Windows.
+/// movement. Normally hooks never block or swallow input — every event is passed through to Windows.
+/// In Input Lock mode events aimed at other apps are swallowed and routed to the gamepad, while
+/// input inside sKTG itself, the emergency shortcut and Alt+Tab stay available.
 /// </summary>
 public sealed class InputHookService : IDisposable
 {
+    /// <summary>dwExtraInfo marker for the synthetic Alt+Tab injected by sKTG.</summary>
+    private const uint AltTabExtraInfo = 0x534B5447; // "SKTG"
+
     public event Action<InputId>? InputDown;
     public event Action<InputId>? InputUp;
     public event Action<InputId>? Wheel;
     public event Action<int, int>? MouseMoved;
+    public event Action? EmergencyHotkeyPressed;
+    public event Action<bool>? AltTabRequested;
 
     /// <summary>Returns true when mouse movement comes from Raw Input, false when it falls back to the hook.</summary>
     public bool RawInputActive { get; private set; }
     public string? ErrorMessage { get; private set; }
     public bool IsInstalled => _kbHook != IntPtr.Zero && _mouseHook != IntPtr.Zero;
+    public bool InputLockActive => _lockActive;
 
     private IntPtr _hwnd;
     private HwndSource? _source;
@@ -31,6 +40,19 @@ public sealed class InputHookService : IDisposable
     private bool _disposed;
     private POINT _lastMovePoint;
     private bool _hasLastMovePoint;
+
+    // Input Lock state (only touched from hook callbacks / UI thread)
+    private bool _lockActive;
+    private int _lockEmergencyModifiers;
+    private int _lockEmergencyKey;
+    private readonly HashSet<int> _lockHeldKeys = new();
+    private readonly HashSet<int> _swallowedKeyCodes = new();
+    private readonly HashSet<int> _lockFedKeyCodes = new();
+    private readonly HashSet<int> _swallowedMouseCodes = new();
+    private readonly HashSet<int> _lockFedMouseCodes = new();
+    private bool _emergencyTriggered;
+    private bool _altTabKeyDown;
+    private readonly uint _ownPid = (uint)Environment.ProcessId;
 
     public void Install(Window window)
     {
@@ -60,6 +82,15 @@ public sealed class InputHookService : IDisposable
 
     public void Uninstall()
     {
+        _lockActive = false;
+        _lockHeldKeys.Clear();
+        _swallowedKeyCodes.Clear();
+        _lockFedKeyCodes.Clear();
+        _swallowedMouseCodes.Clear();
+        _lockFedMouseCodes.Clear();
+        _emergencyTriggered = false;
+        _altTabKeyDown = false;
+
         if (_kbHook != IntPtr.Zero)
         {
             UnhookWindowsHookEx(_kbHook);
@@ -88,6 +119,62 @@ public sealed class InputHookService : IDisposable
         _hasLastMovePoint = false;
     }
 
+    /// <summary>
+    /// Turns Input Lock on or off. While on, keyboard/mouse events outside the sKTG window are
+    /// swallowed (and still raised through the normal events so they can drive the gamepad).
+    /// Returns false when the hooks are not installed.
+    /// </summary>
+    public bool SetInputLock(bool active, int emergencyModifiers, int emergencyKey)
+    {
+        if (_disposed) return !active;
+        if (active)
+        {
+            if (!IsInstalled) return false;
+            _lockEmergencyModifiers = emergencyModifiers & AppSettings.ModifierMask;
+            _lockEmergencyKey = emergencyKey;
+            _lockHeldKeys.Clear();
+            SeedHeldModifiers();
+            _lockFedKeyCodes.Clear();
+            _lockFedMouseCodes.Clear();
+            _emergencyTriggered = false;
+            _altTabKeyDown = false;
+            _hasLastMovePoint = false;
+            _lockActive = true;
+        }
+        else
+        {
+            _lockActive = false;
+            _lockHeldKeys.Clear();
+            _lockFedKeyCodes.Clear();
+            _lockFedMouseCodes.Clear();
+            _emergencyTriggered = false;
+            _altTabKeyDown = false;
+            _hasLastMovePoint = false;
+            // _swallowedKeyCodes / _swallowedMouseCodes are intentionally kept so releases and
+            // auto-repeats of inputs captured during the lock are swallowed until they come up.
+        }
+        return true;
+    }
+
+    /// <summary>Sends a synthetic Alt+Tab (or Alt+Shift+Tab) that bypasses Input Lock.</summary>
+    public static void InjectAltTab(bool reverse)
+    {
+        try
+        {
+            var extra = (UIntPtr)AltTabExtraInfo;
+            keybd_event(VK_MENU, 0, 0, extra);
+            if (reverse) keybd_event(VK_SHIFT, 0, 0, extra);
+            keybd_event(VK_TAB, 0, 0, extra);
+            keybd_event(VK_TAB, 0, KEYEVENTF_KEYUP, extra);
+            if (reverse) keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, extra);
+            keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, extra);
+        }
+        catch
+        {
+            // switching windows must never break the hook
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -97,6 +184,8 @@ public sealed class InputHookService : IDisposable
         InputUp = null;
         Wheel = null;
         MouseMoved = null;
+        EmergencyHotkeyPressed = null;
+        AltTabRequested = null;
     }
 
     private bool RegisterRawInput()
@@ -127,17 +216,44 @@ public sealed class InputHookService : IDisposable
                 try
                 {
                     var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+                    int rawVk = (int)info.vkCode;
+
+                    // Synthetic Alt+Tab injected by sKTG passes straight to Windows.
+                    if ((info.flags & LLKHF_INJECTED) != 0 && info.dwExtraInfo == (UIntPtr)AltTabExtraInfo)
+                        return CallNextHookEx(_kbHook, nCode, wParam, lParam);
 
                     // AltGr (right Alt on many layouts) makes Windows synthesize a "fake" left Ctrl
                     // press/release. It is reported as an extended-scan VK_LCONTROL, so ignore it:
                     // the real right-Alt event follows immediately and must stay bindable.
-                    if ((info.vkCode == 0x11 || info.vkCode == 0xA2) &&
+                    if ((rawVk == 0x11 || rawVk == 0xA2) &&
                         ((info.scanCode & 0x200) != 0 || (info.flags & 0x01) != 0))
                     {
+                        if (_lockActive) return (IntPtr)1;
                         return CallNextHookEx(_kbHook, nCode, wParam, lParam);
                     }
 
                     var id = NormalizeKey(info);
+                    if (_lockActive)
+                    {
+                        IntPtr result;
+                        if (down) HandleLockedKeyDown(rawVk, id, nCode, wParam, lParam, out result);
+                        else HandleLockedKeyUp(rawVk, id, nCode, wParam, lParam, out result);
+                        return result;
+                    }
+
+                    // After Input Lock ends, swallow auto-repeats and releases of keys whose
+                    // presses were captured during the lock.
+                    if (!down && _swallowedKeyCodes.Remove(id.Code))
+                    {
+                        if (id.Code == VK_TAB) _altTabKeyDown = false;
+                        return (IntPtr)1;
+                    }
+                    if (down && _swallowedKeyCodes.Contains(id.Code))
+                    {
+                        if (id.Code == VK_TAB) _altTabKeyDown = false;
+                        return (IntPtr)1;
+                    }
+
                     if (down) InputDown?.Invoke(id);
                     else InputUp?.Invoke(id);
                 }
@@ -147,28 +263,176 @@ public sealed class InputHookService : IDisposable
         return CallNextHookEx(_kbHook, nCode, wParam, lParam);
     }
 
+    private void HandleLockedKeyDown(int rawVk, InputId id, int nCode, IntPtr wParam, IntPtr lParam, out IntPtr result)
+    {
+        _lockHeldKeys.Add(id.Code);
+
+        // The emergency shortcut always wins, even while the sKTG window is focused.
+        if (rawVk == _lockEmergencyKey &&
+            (HeldModifiers() & _lockEmergencyModifiers) == _lockEmergencyModifiers)
+        {
+            _swallowedKeyCodes.Add(id.Code);
+            if (_lockFedKeyCodes.Remove(id.Code))
+            {
+                try { InputUp?.Invoke(id); } catch { /* ignored */ }
+            }
+            if (!_emergencyTriggered)
+            {
+                _emergencyTriggered = true;
+                try { EmergencyHotkeyPressed?.Invoke(); } catch { /* ignored */ }
+            }
+            result = (IntPtr)1;
+            return;
+        }
+
+        bool ownWindow = IsOwnWindowForeground();
+
+        // Auto-repeat of a key whose press was already swallowed stays hidden.
+        if (!ownWindow && _swallowedKeyCodes.Contains(id.Code))
+        {
+            result = (IntPtr)1;
+            return;
+        }
+
+        // Keep Alt+Tab (and Alt+Shift+Tab) working from other apps without leaking keys to them.
+        if (!ownWindow && id.Code == VK_TAB && (HeldModifiers() & AppSettings.ModifierAlt) != 0)
+        {
+            _swallowedKeyCodes.Add(id.Code);
+            _lockFedKeyCodes.Remove(id.Code);
+            if (!_altTabKeyDown)
+            {
+                _altTabKeyDown = true;
+                bool reverse = (HeldModifiers() & AppSettings.ModifierShift) != 0;
+                try { AltTabRequested?.Invoke(reverse); } catch { /* ignored */ }
+            }
+            result = (IntPtr)1;
+            return;
+        }
+
+        if (ownWindow)
+        {
+            // The user is using sKTG itself: leave input untouched and don't feed the gamepad.
+            result = CallNextHookEx(_kbHook, nCode, wParam, lParam);
+            return;
+        }
+
+        _swallowedKeyCodes.Add(id.Code);
+        _lockFedKeyCodes.Add(id.Code);
+        try { InputDown?.Invoke(id); } catch { /* ignored */ }
+        result = (IntPtr)1;
+    }
+
+    private void HandleLockedKeyUp(int rawVk, InputId id, int nCode, IntPtr wParam, IntPtr lParam, out IntPtr result)
+    {
+        _lockHeldKeys.Remove(id.Code);
+        bool wasSwallowed = _swallowedKeyCodes.Remove(id.Code);
+        bool wasFed = _lockFedKeyCodes.Remove(id.Code);
+
+        if (wasFed)
+        {
+            try { InputUp?.Invoke(id); } catch { /* ignored */ }
+            if (id.Code == VK_TAB) _altTabKeyDown = false;
+            result = (IntPtr)1;
+            return;
+        }
+
+        if (wasSwallowed)
+        {
+            if (id.Code == VK_TAB) _altTabKeyDown = false;
+            result = (IntPtr)1;
+            return;
+        }
+        if (id.Code == VK_TAB) _altTabKeyDown = false;
+
+        // A key pressed inside sKTG and released after focus left it is swallowed so the other
+        // app never sees an unmatched key-up. Keys pressed inside sKTG keep their key-up.
+        if (IsOwnWindowForeground())
+            result = CallNextHookEx(_kbHook, nCode, wParam, lParam);
+        else
+            result = (IntPtr)1;
+    }
+
+    private void SeedHeldModifiers()
+    {
+        // Modifiers may already be held (and therefore not seen by the lock) when it turns on.
+        int[] modifierKeys = { 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0x5B, 0x5C };
+        foreach (int key in modifierKeys)
+        {
+            if ((GetAsyncKeyState(key) & 0x8000) != 0)
+                _lockHeldKeys.Add(key);
+        }
+    }
+
+    private int HeldModifiers()
+    {
+        int mods = 0;
+        foreach (int key in _lockHeldKeys)
+        {
+            if (key is 0xA0 or 0xA1) mods |= AppSettings.ModifierShift;
+            else if (key is 0xA2 or 0xA3) mods |= AppSettings.ModifierControl;
+            else if (key is 0xA4 or 0xA5) mods |= AppSettings.ModifierAlt;
+            else if (key is 0x5B or 0x5C) mods |= AppSettings.ModifierWin;
+        }
+        return mods;
+    }
+
+    private bool IsOwnWindowForeground()
+    {
+        IntPtr fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero) return false;
+        GetWindowThreadProcessId(fg, out uint pid);
+        return pid == _ownPid;
+    }
+
     private IntPtr MouseHookProc(int nCode, IntPtr wParam, IntPtr lParam)
     {
         if (nCode >= 0)
         {
+            int msg = wParam.ToInt32();
             try
             {
-                int msg = wParam.ToInt32();
                 var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                bool ownWindow = IsOwnWindowForeground();
+                bool isButton = TryGetMouseButtonEvent(msg, info.mouseData, out var buttonId, out bool isDown);
+
+                if (!_lockActive)
+                {
+                    // Swallow releases of buttons whose presses were captured during the lock.
+                    if (isButton && !isDown && _swallowedMouseCodes.Remove(buttonId.Code))
+                        return (IntPtr)1;
+
+                    DispatchMouseEvent(msg, info);
+                    return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+                }
+
+                if (isButton)
+                {
+                    if (isDown)
+                    {
+                        // Inside sKTG the mouse works normally and never drives the gamepad.
+                        if (ownWindow) return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+                        _swallowedMouseCodes.Add(buttonId.Code);
+                        _lockFedMouseCodes.Add(buttonId.Code);
+                        try { InputDown?.Invoke(buttonId); } catch { /* ignored */ }
+                        return (IntPtr)1;
+                    }
+
+                    bool wasFed = _lockFedMouseCodes.Remove(buttonId.Code);
+                    bool wasSwallowed = _swallowedMouseCodes.Remove(buttonId.Code);
+                    if (wasFed)
+                    {
+                        try { InputUp?.Invoke(buttonId); } catch { /* ignored */ }
+                        return (IntPtr)1;
+                    }
+                    if (wasSwallowed) return (IntPtr)1;
+                    return ownWindow ? CallNextHookEx(_mouseHook, nCode, wParam, lParam) : (IntPtr)1;
+                }
+
+                // Inside sKTG the mouse works normally: pass moves, wheels and clicks through.
+                if (ownWindow) return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+
                 switch (msg)
                 {
-                    case WM_LBUTTONDOWN: InputDown?.Invoke(InputId.FromMouseButton(MouseButton.Left)); break;
-                    case WM_LBUTTONUP: InputUp?.Invoke(InputId.FromMouseButton(MouseButton.Left)); break;
-                    case WM_RBUTTONDOWN: InputDown?.Invoke(InputId.FromMouseButton(MouseButton.Right)); break;
-                    case WM_RBUTTONUP: InputUp?.Invoke(InputId.FromMouseButton(MouseButton.Right)); break;
-                    case WM_MBUTTONDOWN: InputDown?.Invoke(InputId.FromMouseButton(MouseButton.Middle)); break;
-                    case WM_MBUTTONUP: InputUp?.Invoke(InputId.FromMouseButton(MouseButton.Middle)); break;
-                    case WM_XBUTTONDOWN:
-                        InputDown?.Invoke(InputId.FromMouseButton(XButton(info.mouseData)));
-                        break;
-                    case WM_XBUTTONUP:
-                        InputUp?.Invoke(InputId.FromMouseButton(XButton(info.mouseData)));
-                        break;
                     case WM_MOUSEWHEEL:
                     {
                         short delta = unchecked((short)((info.mouseData >> 16) & 0xFFFF));
@@ -183,32 +447,87 @@ public sealed class InputHookService : IDisposable
                         else if (delta < 0) Wheel?.Invoke(InputId.FromWheel(WheelDirection.Left));
                         break;
                     }
-                    case WM_MOUSEMOVE:
-                        // Fallback only: Raw Input is the primary source of relative movement.
-                        if (!RawInputActive)
-                        {
-                            if (_hasLastMovePoint)
-                            {
-                                int dx = info.pt.x - _lastMovePoint.x;
-                                int dy = info.pt.y - _lastMovePoint.y;
-                                if (dx != 0 || dy != 0)
-                                {
-                                    _lastMovePoint = info.pt;
-                                    MouseMoved?.Invoke(dx, dy);
-                                }
-                            }
-                            else
-                            {
-                                _lastMovePoint = info.pt;
-                                _hasLastMovePoint = true;
-                            }
-                        }
-                        break;
+                    // WM_MOUSEMOVE is swallowed; Raw Input tracks movement for the gamepad.
                 }
+                return (IntPtr)1;
             }
-            catch { /* never let a subscriber break the hook chain */ }
+            catch
+            {
+                if (_lockActive) return (IntPtr)1;
+                /* never let a subscriber break the hook chain */
+            }
         }
         return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+    }
+
+    private void DispatchMouseEvent(int msg, MSLLHOOKSTRUCT info)
+    {
+        switch (msg)
+        {
+            case WM_LBUTTONDOWN: InputDown?.Invoke(InputId.FromMouseButton(MouseButton.Left)); break;
+            case WM_LBUTTONUP: InputUp?.Invoke(InputId.FromMouseButton(MouseButton.Left)); break;
+            case WM_RBUTTONDOWN: InputDown?.Invoke(InputId.FromMouseButton(MouseButton.Right)); break;
+            case WM_RBUTTONUP: InputUp?.Invoke(InputId.FromMouseButton(MouseButton.Right)); break;
+            case WM_MBUTTONDOWN: InputDown?.Invoke(InputId.FromMouseButton(MouseButton.Middle)); break;
+            case WM_MBUTTONUP: InputUp?.Invoke(InputId.FromMouseButton(MouseButton.Middle)); break;
+            case WM_XBUTTONDOWN:
+                InputDown?.Invoke(InputId.FromMouseButton(XButton(info.mouseData)));
+                break;
+            case WM_XBUTTONUP:
+                InputUp?.Invoke(InputId.FromMouseButton(XButton(info.mouseData)));
+                break;
+            case WM_MOUSEWHEEL:
+            {
+                short delta = unchecked((short)((info.mouseData >> 16) & 0xFFFF));
+                if (delta > 0) Wheel?.Invoke(InputId.FromWheel(WheelDirection.Up));
+                else if (delta < 0) Wheel?.Invoke(InputId.FromWheel(WheelDirection.Down));
+                break;
+            }
+            case WM_MOUSEHWHEEL:
+            {
+                short delta = unchecked((short)((info.mouseData >> 16) & 0xFFFF));
+                if (delta > 0) Wheel?.Invoke(InputId.FromWheel(WheelDirection.Right));
+                else if (delta < 0) Wheel?.Invoke(InputId.FromWheel(WheelDirection.Left));
+                break;
+            }
+            case WM_MOUSEMOVE:
+                // Fallback only: Raw Input is the primary source of relative movement.
+                if (!RawInputActive)
+                {
+                    if (_hasLastMovePoint)
+                    {
+                        int dx = info.pt.x - _lastMovePoint.x;
+                        int dy = info.pt.y - _lastMovePoint.y;
+                        if (dx != 0 || dy != 0)
+                        {
+                            _lastMovePoint = info.pt;
+                            MouseMoved?.Invoke(dx, dy);
+                        }
+                    }
+                    else
+                    {
+                        _lastMovePoint = info.pt;
+                        _hasLastMovePoint = true;
+                    }
+                }
+                break;
+        }
+    }
+
+    private static bool TryGetMouseButtonEvent(int msg, uint mouseData, out InputId id, out bool isDown)
+    {
+        switch (msg)
+        {
+            case WM_LBUTTONDOWN: id = InputId.FromMouseButton(MouseButton.Left); isDown = true; return true;
+            case WM_LBUTTONUP: id = InputId.FromMouseButton(MouseButton.Left); isDown = false; return true;
+            case WM_RBUTTONDOWN: id = InputId.FromMouseButton(MouseButton.Right); isDown = true; return true;
+            case WM_RBUTTONUP: id = InputId.FromMouseButton(MouseButton.Right); isDown = false; return true;
+            case WM_MBUTTONDOWN: id = InputId.FromMouseButton(MouseButton.Middle); isDown = true; return true;
+            case WM_MBUTTONUP: id = InputId.FromMouseButton(MouseButton.Middle); isDown = false; return true;
+            case WM_XBUTTONDOWN: id = InputId.FromMouseButton(XButton(mouseData)); isDown = true; return true;
+            case WM_XBUTTONUP: id = InputId.FromMouseButton(XButton(mouseData)); isDown = false; return true;
+            default: id = default; isDown = false; return false;
+        }
     }
 
     private static MouseButton XButton(uint mouseData) =>
@@ -250,6 +569,8 @@ public sealed class InputHookService : IDisposable
             if (GetRawInputData(lParam, RID_INPUT, buffer, ref size, (uint)headerSize) != size) return;
             var header = Marshal.PtrToStructure<RAWINPUTHEADER>(buffer);
             if (header.type != RIM_TYPEMOUSE) return;
+            // In Input Lock the mouse inside sKTG works normally and must not tilt the sticks.
+            if (_lockActive && IsOwnWindowForeground()) return;
             var mouse = Marshal.PtrToStructure<RAWMOUSE>(IntPtr.Add(buffer, headerSize));
             if ((mouse.usFlags & MOUSE_MOVE_ABSOLUTE) != 0) return; // tablets / remote desktop absolute devices
             if (mouse.lLastX != 0 || mouse.lLastY != 0)
@@ -288,6 +609,11 @@ public sealed class InputHookService : IDisposable
     private const uint RIDEV_REMOVE = 0x00000001;
     private const uint RIDEV_INPUTSINK = 0x00000100;
     private const ushort MOUSE_MOVE_ABSOLUTE = 0x01;
+    private const uint LLKHF_INJECTED = 0x10;
+    private const byte VK_TAB = 0x09;
+    private const byte VK_SHIFT = 0x10;
+    private const byte VK_MENU = 0x12;
+    private const uint KEYEVENTF_KEYUP = 0x0002;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int x; public int y; }
@@ -361,4 +687,16 @@ public sealed class InputHookService : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint GetRawInputData(IntPtr hRawInput, uint uiCommand, IntPtr pData, ref uint pcbSize, uint cbSizeHeader);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
 }

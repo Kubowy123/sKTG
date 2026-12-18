@@ -148,7 +148,13 @@ public sealed class EmulationEngine
     /// <summary>Forgets all transient state (pressed inputs, pulses, toggles, smoothing, mouse deltas).</summary>
     public void ResetTransient()
     {
-        lock (_gate) ResetTransientLocked();
+        bool changed;
+        lock (_gate)
+        {
+            changed = !_latest.Equals(GamepadState.Neutral);
+            ResetTransientLocked();
+        }
+        if (changed) StateChanged?.Invoke(GamepadState.Neutral);
     }
 
     /// <summary>

@@ -15,6 +15,10 @@ public sealed class AppSettings
     public const int DefaultHotkeyModifiers = ModifierControl | ModifierAlt;
     public const int DefaultHotkeyKey = 0x47; // G
 
+    /// <summary>Default emergency shortcut that exits Input Lock (Ctrl + Alt + Q).</summary>
+    public const int DefaultEmergencyModifiers = ModifierControl | ModifierAlt;
+    public const int DefaultEmergencyKey = 0x51; // Q
+
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     /// <summary>"system", "en" or "pl".</summary>
@@ -30,6 +34,12 @@ public sealed class AppSettings
 
     /// <summary>Virtual-key code of the global on/off shortcut.</summary>
     public int HotkeyKey { get; set; } = DefaultHotkeyKey;
+
+    /// <summary>Win32 MOD_* bits of the emergency shortcut that exits Input Lock.</summary>
+    public int EmergencyHotkeyModifiers { get; set; } = DefaultEmergencyModifiers;
+
+    /// <summary>Virtual-key code of the emergency shortcut that exits Input Lock.</summary>
+    public int EmergencyHotkeyKey { get; set; } = DefaultEmergencyKey;
 
     /// <summary>
     /// When true, stops Windows from showing the "ms-gamingoverlay" store prompt when the
@@ -52,6 +62,26 @@ public sealed class AppSettings
         {
             HotkeyModifiers = DefaultHotkeyModifiers;
             HotkeyKey = DefaultHotkeyKey;
+        }
+
+        EmergencyHotkeyModifiers &= ModifierMask;
+        if (EmergencyHotkeyModifiers == 0 || EmergencyHotkeyKey < 1 || EmergencyHotkeyKey > 0xFE ||
+            IsModifierKey(EmergencyHotkeyKey))
+        {
+            EmergencyHotkeyModifiers = DefaultEmergencyModifiers;
+            EmergencyHotkeyKey = DefaultEmergencyKey;
+        }
+
+        // The emergency shortcut must stay distinct from the regular on/off shortcut.
+        if (EmergencyHotkeyModifiers == HotkeyModifiers && EmergencyHotkeyKey == HotkeyKey)
+        {
+            EmergencyHotkeyModifiers = DefaultEmergencyModifiers;
+            EmergencyHotkeyKey = DefaultEmergencyKey;
+            if (EmergencyHotkeyModifiers == HotkeyModifiers && EmergencyHotkeyKey == HotkeyKey)
+            {
+                EmergencyHotkeyModifiers = DefaultHotkeyModifiers;
+                EmergencyHotkeyKey = DefaultHotkeyKey;
+            }
         }
     }
 

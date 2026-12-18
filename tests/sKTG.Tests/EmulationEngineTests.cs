@@ -111,6 +111,26 @@ public class EmulationEngineTests
     }
 
     [Fact]
+    public void ResetTransient_RaisesNeutralState()
+    {
+        var profile = Profile.CreateEmpty("test");
+        profile.GetButton(GamepadControl.A).Inputs.Add(InputId.FromKey(0x20));
+        profile.Normalize();
+
+        var engine = CreateEngine(profile);
+        engine.InputDown(InputId.FromKey(0x20));
+        Assert.True(engine.ComputeTick(0.02).Buttons.HasFlag(GamepadButtons.A));
+
+        GamepadState? notified = null;
+        engine.StateChanged += state => notified = state;
+        engine.ResetTransient();
+
+        Assert.True(notified.HasValue);
+        Assert.True(notified.Value.IsNeutral);
+        Assert.True(engine.Latest.IsNeutral);
+    }
+
+    [Fact]
     public void WheelBinding_IsAPulse()
     {
         var profile = Profile.CreateEmpty("test");

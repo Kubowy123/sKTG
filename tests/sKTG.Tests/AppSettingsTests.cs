@@ -12,7 +12,98 @@ public class AppSettingsTests
         settings.Normalize();
         Assert.Equal(AppSettings.ModifierControl | AppSettings.ModifierAlt, settings.HotkeyModifiers);
         Assert.Equal(0x47, settings.HotkeyKey);
+        Assert.Equal(AppSettings.ModifierControl | AppSettings.ModifierAlt, settings.EmergencyHotkeyModifiers);
+        Assert.Equal(0x51, settings.EmergencyHotkeyKey);
         Assert.True(settings.SuppressGameBar);
+    }
+
+    [Fact]
+    public void Normalize_KeepsCustomEmergencyHotkey()
+    {
+        var settings = new AppSettings
+        {
+            EmergencyHotkeyModifiers = AppSettings.ModifierControl | AppSettings.ModifierShift,
+            EmergencyHotkeyKey = 0x45 // E
+        };
+        settings.Normalize();
+        Assert.Equal(AppSettings.ModifierControl | AppSettings.ModifierShift, settings.EmergencyHotkeyModifiers);
+        Assert.Equal(0x45, settings.EmergencyHotkeyKey);
+    }
+
+    [Theory]
+    [InlineData(0, 0x51)]
+    [InlineData(AppSettings.ModifierControl, 0)]
+    [InlineData(AppSettings.ModifierControl, 0x11)]
+    [InlineData(AppSettings.ModifierControl, 0xA5)]
+    [InlineData(AppSettings.ModifierAlt, 0x100)]
+    public void Normalize_RepairsInvalidEmergencyHotkey(int modifiers, int key)
+    {
+        var settings = new AppSettings { EmergencyHotkeyModifiers = modifiers, EmergencyHotkeyKey = key };
+        settings.Normalize();
+        Assert.Equal(AppSettings.DefaultEmergencyModifiers, settings.EmergencyHotkeyModifiers);
+        Assert.Equal(AppSettings.DefaultEmergencyKey, settings.EmergencyHotkeyKey);
+    }
+
+    [Fact]
+    public void Normalize_KeepsEmergencyDistinctFromToggleHotkey()
+    {
+        var settings = new AppSettings
+        {
+            HotkeyModifiers = AppSettings.ModifierControl | AppSettings.ModifierAlt,
+            HotkeyKey = 0x51, // Q collides with the default emergency shortcut
+        };
+        settings.Normalize();
+        Assert.Equal(0x51, settings.HotkeyKey);
+        Assert.False(settings.HotkeyModifiers == settings.EmergencyHotkeyModifiers &&
+                     settings.HotkeyKey == settings.EmergencyHotkeyKey);
+        Assert.Equal(AppSettings.DefaultHotkeyModifiers, settings.EmergencyHotkeyModifiers);
+        Assert.Equal(AppSettings.DefaultHotkeyKey, settings.EmergencyHotkeyKey);
+    }
+
+    [Fact]
+    public void Normalize_DoesNotLetEmergencyShadowToggleHotkey()
+    {
+        var settings = new AppSettings
+        {
+            EmergencyHotkeyModifiers = AppSettings.DefaultHotkeyModifiers,
+            EmergencyHotkeyKey = AppSettings.DefaultHotkeyKey,
+        };
+        settings.Normalize();
+        Assert.Equal(AppSettings.DefaultEmergencyModifiers, settings.EmergencyHotkeyModifiers);
+        Assert.Equal(AppSettings.DefaultEmergencyKey, settings.EmergencyHotkeyKey);
+    }
+
+    [Fact]
+    public void Normalize_SeparatesCustomCollidingShortcuts()
+    {
+        var modifiers = AppSettings.ModifierControl | AppSettings.ModifierShift;
+        var settings = new AppSettings
+        {
+            HotkeyModifiers = modifiers,
+            HotkeyKey = 0x48, // H
+            EmergencyHotkeyModifiers = modifiers,
+            EmergencyHotkeyKey = 0x48,
+        };
+        settings.Normalize();
+        Assert.Equal(0x48, settings.HotkeyKey);
+        Assert.Equal(modifiers, settings.HotkeyModifiers);
+        Assert.False(settings.HotkeyModifiers == settings.EmergencyHotkeyModifiers &&
+                     settings.HotkeyKey == settings.EmergencyHotkeyKey);
+        Assert.Equal(AppSettings.DefaultEmergencyModifiers, settings.EmergencyHotkeyModifiers);
+        Assert.Equal(AppSettings.DefaultEmergencyKey, settings.EmergencyHotkeyKey);
+    }
+
+    [Fact]
+    public void Normalize_StripsUnknownEmergencyModifierBits()
+    {
+        var settings = new AppSettings
+        {
+            EmergencyHotkeyModifiers = AppSettings.ModifierControl | 0x4000 | 0x2000,
+            EmergencyHotkeyKey = 0x45
+        };
+        settings.Normalize();
+        Assert.Equal(AppSettings.ModifierControl, settings.EmergencyHotkeyModifiers);
+        Assert.Equal(0x45, settings.EmergencyHotkeyKey);
     }
 
     [Fact]

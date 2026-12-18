@@ -33,6 +33,9 @@ injection.
   `Ctrl + Alt + G`) disable the virtual pad instantly.
 - **English, Polish, System** — switch language from the header (EN/PL pills) or follow the Windows
   display language in Settings.
+- **Input Lock** — routes keyboard and mouse presses to the virtual pad even when another app is in
+  focus, while the sKTG window stays usable and `Alt + Tab` keeps working. A 3-second safety
+  countdown warns about the emergency shortcut (default `Ctrl + Alt + Q`, configurable in Settings).
 - **Quiet about Windows popups** — optionally stop Windows from opening the “ms-gamingoverlay”
   (“Get an app to open this link”) popup when the Guide button is pressed.
 - **Automatic updates** — sKTG checks GitHub for newer releases and shows a corner card with an
@@ -42,13 +45,13 @@ injection.
 
 ## Screenshots
 
-| Binding panel | Profiles | Settings |
-| --- | --- | --- |
-| ![Binding](docs/screenshots/tuning.png) | ![Profiles](docs/screenshots/profiles.png) | ![Settings](docs/screenshots/settings.png) |
+| Binding panel | Profiles | Settings | Input Lock |
+| --- | --- | --- | --- |
+| ![Binding](docs/screenshots/tuning.png) | ![Profiles](docs/screenshots/profiles.png) | ![Settings](docs/screenshots/settings.png) | ![Input Lock](docs/screenshots/input-lock.png) |
 
 ## Download & install
 
-1. Download **`sKTG-Setup-26.2.0.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Download **`sKTG-Setup-26.3.0.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Run it. The installer is self-contained: the .NET runtime and the official ViGEmBus 1.22.0 driver
    are bundled, so no additional downloads are needed.
 3. Windows may show a SmartScreen warning because the build is not code-signed — choose
@@ -94,6 +97,8 @@ The same two dead zones work for the analog triggers, together with sensitivity 
   using the same input.
 - **Where is my data?** `%APPDATA%\sKTG` (profiles, settings, error log). The Settings page has a
   button that opens the folder.
+- **Stuck in Input Lock?** Press the emergency shortcut (default `Ctrl + Alt + Q`), switch back to
+  sKTG with `Alt + Tab` and click the banner button, or turn the gamepad off.
 - **Xbox Game Bar popup** — Settings → *Xbox Game Bar window* controls the `ms-gamingoverlay`
   fallback. It only changes your own user settings in the registry.
 

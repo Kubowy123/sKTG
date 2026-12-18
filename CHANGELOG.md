@@ -1,5 +1,25 @@
 # Changelog
 
+## 26.3.0
+
+### Added
+
+- **Input Lock** (PL: **Blokada wejścia**): captures keyboard and mouse input as the virtual gamepad
+  in other applications, so keyboard-and-mouse controls reach games and apps that only read a
+  controller. Input inside the sKTG window stays normal and `Alt + Tab` keeps working.
+- Pre-activation warning dialog showing the emergency shortcut with a 3-second safety countdown
+  before the lock can be confirmed, plus an active banner on the Pad page with the shortcut and a
+  **Turn off Input Lock** button.
+- Configurable **Input Lock emergency shortcut** in Settings (default `Ctrl + Alt + Q`), validated
+  against the global toggle shortcut so the two shortcuts cannot collide.
+- Turning the gamepad off, closing sKTG or a driver failure also ends Input Lock.
+
+### Fixed
+
+- Releasing a key or mouse button while Input Lock is active now releases the mapped virtual
+  control instead of leaving buttons or triggers stuck.
+- Emergency unlock now immediately clears highlighted controls on the pad drawing.
+
 ## 26.2.0
 
 ### Added

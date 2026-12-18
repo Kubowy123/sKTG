@@ -11,29 +11,64 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <StackPanel>
-            <TextBlock Style="{StaticResource Text.Title}" Text="{Binding [controller.title], Source={x:Static loc:Loc.Instance}}"/>
-            <TextBlock Style="{StaticResource Text.PageSubtitle}" Text="{Binding [controller.subtitle], Source={x:Static loc:Loc.Instance}}" Margin="0,4,0,0"/>
-        </StackPanel>
-
-        <!-- Status banner (hidden while the gamepad is running) -->
-        <Border x:Name="StatusBanner" Grid.Row="1" Visibility="Collapsed" CornerRadius="14" BorderThickness="1" Padding="14,11" Margin="0,14,0,0">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <Border x:Name="BannerIconBg" Width="34" Height="34" CornerRadius="11" VerticalAlignment="Center">
-                    <TextBlock x:Name="BannerIcon" FontFamily="{StaticResource Font.Icons}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                </Border>
-                <StackPanel Grid.Column="1" Margin="11,0,12,0" VerticalAlignment="Center">
-                    <TextBlock x:Name="BannerTitle" FontSize="13" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="BannerText" FontSize="11.5" Foreground="{StaticResource Brush.TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Style="{StaticResource Text.Title}" Text="{Binding [controller.title], Source={x:Static loc:Loc.Instance}}"/>
+                <TextBlock Style="{StaticResource Text.PageSubtitle}" Text="{Binding [controller.subtitle], Source={x:Static loc:Loc.Instance}}" Margin="0,4,0,0"/>
+            </StackPanel>
+            <Button x:Name="InputLockButton" Grid.Column="1" Style="{StaticResource Btn.Secondary}" Padding="14,9" FontSize="12.5" VerticalAlignment="Center" Margin="16,0,0,0" Focusable="False" Click="OnInputLockClick">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="InputLockButtonIcon" Text="&#xE72E;" FontFamily="{StaticResource Font.Icons}" FontSize="12" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="InputLockButtonText" FontSize="12.5" FontWeight="SemiBold"/>
                 </StackPanel>
-                <Button x:Name="BannerActionButton" Grid.Column="2" Style="{StaticResource Btn.Primary}" Padding="15,8" FontSize="12.5" VerticalAlignment="Center" Focusable="False" Content="{Binding [controller.offButton], Source={x:Static loc:Loc.Instance}}" Click="OnBannerActionClick"/>
-            </Grid>
-        </Border>
+            </Button>
+        </Grid>
+
+        <StackPanel Grid.Row="1">
+            <!-- Input Lock status banner -->
+            <Border x:Name="InputLockBanner" Visibility="Collapsed" CornerRadius="14" BorderThickness="1" Padding="14,11" Margin="0,14,0,0" Background="#1FFFB547" BorderBrush="#66FFB547">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="34" Height="34" CornerRadius="11" Background="#28FFB547" VerticalAlignment="Center">
+                        <TextBlock Text="&#xE72E;" FontFamily="{StaticResource Font.Icons}" FontSize="15" Foreground="{StaticResource Brush.Warning}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="11,0,12,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="InputLockBannerTitle" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource Brush.Warning}"/>
+                        <TextBlock x:Name="InputLockBannerText" FontSize="11.5" Foreground="{StaticResource Brush.TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Border Grid.Column="2" Background="{StaticResource Brush.Input}" BorderBrush="#66FFB547" BorderThickness="1" CornerRadius="9" Padding="11,7" VerticalAlignment="Center">
+                        <TextBlock x:Name="InputLockShortcutText" FontSize="12" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Status banner (hidden while the gamepad is running) -->
+            <Border x:Name="StatusBanner" Visibility="Collapsed" CornerRadius="14" BorderThickness="1" Padding="14,11" Margin="0,14,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="BannerIconBg" Width="34" Height="34" CornerRadius="11" VerticalAlignment="Center">
+                        <TextBlock x:Name="BannerIcon" FontFamily="{StaticResource Font.Icons}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="11,0,12,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="BannerTitle" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="BannerText" FontSize="11.5" Foreground="{StaticResource Brush.TextMuted}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <Button x:Name="BannerActionButton" Grid.Column="2" Style="{StaticResource Btn.Primary}" Padding="15,8" FontSize="12.5" VerticalAlignment="Center" Focusable="False" Content="{Binding [controller.offButton], Source={x:Static loc:Loc.Instance}}" Click="OnBannerActionClick"/>
+                </Grid>
+            </Border>
+        </StackPanel>
 
         <Grid Grid.Row="2" Margin="0,16,0,0">
             <Grid.ColumnDefinitions>

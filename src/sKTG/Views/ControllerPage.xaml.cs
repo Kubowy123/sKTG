@@ -12,11 +12,14 @@ public partial class ControllerPage : UserControl
 {
     public event EventHandler<GamepadControl>? ControlSelected;
     public event EventHandler? TurnOnRequested;
+    public event EventHandler? InputLockRequested;
 
     public ControllerView PadView => Pad;
 
     private GamepadStatus _status = GamepadStatus.Disabled;
     private string? _error;
+    private bool _inputLockActive;
+    private string _inputLockShortcut = "";
 
     private static readonly Brush WarningBackground = new SolidColorBrush(Color.FromArgb(0x1F, 0xFF, 0xB5, 0x47));
     private static readonly Brush WarningBorder = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xB5, 0x47));
@@ -30,8 +33,9 @@ public partial class ControllerPage : UserControl
     {
         InitializeComponent();
         Pad.ControlSelected += (_, control) => ControlSelected?.Invoke(this, control);
-        Loc.Instance.LanguageChanged += RefreshBanner;
-        Unloaded += (_, _) => Loc.Instance.LanguageChanged -= RefreshBanner;
+        Loc.Instance.LanguageChanged += RefreshAll;
+        Unloaded += (_, _) => Loc.Instance.LanguageChanged -= RefreshAll;
+        RefreshInputLock();
     }
 
     public void SetStatus(GamepadStatus status, string? errorMessage)
@@ -40,6 +44,36 @@ public partial class ControllerPage : UserControl
         _error = errorMessage;
         RefreshBanner();
     }
+
+    public void SetInputLockState(bool active, string emergencyShortcut)
+    {
+        _inputLockActive = active;
+        _inputLockShortcut = emergencyShortcut;
+        RefreshInputLock();
+    }
+
+    private void RefreshAll()
+    {
+        RefreshBanner();
+        RefreshInputLock();
+    }
+
+    private void RefreshInputLock()
+    {
+        if (InputLockBanner is null) return;
+        var loc = Loc.Instance;
+        InputLockBanner.Visibility = _inputLockActive ? Visibility.Visible : Visibility.Collapsed;
+        InputLockBannerTitle.Text = loc.Get("controller.lockActiveTitle");
+        InputLockBannerText.Text = loc.Get("controller.lockActiveBody");
+        InputLockShortcutText.Text = _inputLockShortcut;
+
+        InputLockButtonText.Text = loc.Get(_inputLockActive ? "controller.inputLockOff" : "controller.inputLock");
+        InputLockButtonIcon.Text = _inputLockActive ? "\uE777" : "\uE72E";
+        InputLockButton.ToolTip = loc.Get(_inputLockActive ? "controller.inputLockOffTooltip" : "controller.inputLockTooltip");
+        InputLockButton.Style = (Style)FindResource(_inputLockActive ? "Btn.Danger" : "Btn.Secondary");
+    }
+
+    private void OnInputLockClick(object sender, RoutedEventArgs e) => InputLockRequested?.Invoke(this, EventArgs.Empty);
 
     private void RefreshBanner()
     {

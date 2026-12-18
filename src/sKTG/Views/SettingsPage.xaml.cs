@@ -30,11 +30,14 @@ public partial class SettingsPage : UserControl
     public event Action<bool>? StartupChanged;
     public event Action<bool>? GameBarSuppressionChanged;
     public event Action<int, int>? HotkeyChanged;
+    public event Action<int, int>? EmergencyHotkeyChanged;
     public event Action? HotkeyCaptureStarted;
     public event Action? HotkeyCaptureEnded;
     public event Action<bool>? AutoUpdateCheckChanged;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
+
+    private enum ShortcutCaptureKind { None, Toggle, Emergency }
 
     private bool _loading = true;
     private string _version = "";
@@ -45,8 +48,10 @@ public partial class SettingsPage : UserControl
     private bool _corruptSkipped;
     private int _hotkeyModifiers = AppSettings.DefaultHotkeyModifiers;
     private int _hotkeyKey = AppSettings.DefaultHotkeyKey;
-    private bool _capturing;
-    private bool _captureError;
+    private int _emergencyHotkeyModifiers = AppSettings.DefaultEmergencyModifiers;
+    private int _emergencyHotkeyKey = AppSettings.DefaultEmergencyKey;
+    private ShortcutCaptureKind _captureKind = ShortcutCaptureKind.None;
+    private string? _captureHintKey;
     private UpdateUiStatus _updateStatus = UpdateUiStatus.Idle;
     private string? _updateRemoteVersion;
     private int _updateProgress = -1;
@@ -68,13 +73,16 @@ public partial class SettingsPage : UserControl
     }
 
     public void SetState(string language, bool startup, bool shortcutAvailable, bool suppressGameBar,
-        int hotkeyModifiers, int hotkeyKey, bool driverInstalled, string? driverVersion, string dataDir,
+        int hotkeyModifiers, int hotkeyKey, int emergencyHotkeyModifiers, int emergencyHotkeyKey,
+        bool driverInstalled, string? driverVersion, string dataDir,
         bool corruptSkipped, string version, bool autoUpdateCheck = true)
     {
         _loading = true;
         _shortcutAvailable = shortcutAvailable;
         _hotkeyModifiers = hotkeyModifiers;
         _hotkeyKey = hotkeyKey;
+        _emergencyHotkeyModifiers = emergencyHotkeyModifiers;
+        _emergencyHotkeyKey = emergencyHotkeyKey;
         _driverInstalled = driverInstalled;
         _driverVersion = driverVersion;
         _dataDir = dataDir;
@@ -116,11 +124,21 @@ public partial class SettingsPage : UserControl
         LangSystemHint.Text = loc.Format("settings.langSystemHint", Loc.ResolveSystemLanguageName());
 
         ShortcutText.Text = HotkeyFormatter.Format(_hotkeyModifiers, _hotkeyKey);
-        ShortcutChangeText.Text = loc.Get(_capturing ? "settings.shortcutCancel" : "settings.shortcutChange");
-        ShortcutCaptureHint.Text = loc.Get(_captureError ? "settings.shortcutNeedModifier" : "settings.shortcutCaptureHint");
-        ShortcutCaptureHint.Visibility = _capturing ? Visibility.Visible : Visibility.Collapsed;
-        ShortcutCaptureHint.Foreground = (Brush)FindResource(_captureError ? "Brush.Warning" : "Brush.AccentHi");
-        ShortcutUnavailableText.Visibility = !_shortcutAvailable && !_capturing ? Visibility.Visible : Visibility.Collapsed;
+        EmergencyShortcutText.Text = HotkeyFormatter.Format(_emergencyHotkeyModifiers, _emergencyHotkeyKey);
+        bool capturingToggle = _captureKind == ShortcutCaptureKind.Toggle;
+        bool capturingEmergency = _captureKind == ShortcutCaptureKind.Emergency;
+        bool capturing = capturingToggle || capturingEmergency;
+        ShortcutChangeText.Text = loc.Get(capturingToggle ? "settings.shortcutCancel" : "settings.shortcutChange");
+        EmergencyShortcutChangeText.Text = loc.Get(capturingEmergency ? "settings.shortcutCancel" : "settings.shortcutChange");
+        string hint = loc.Get(_captureHintKey ?? "settings.shortcutCaptureHint");
+        bool hasError = _captureHintKey is not null;
+        ShortcutCaptureHint.Text = hint;
+        ShortcutCaptureHint.Visibility = capturingToggle ? Visibility.Visible : Visibility.Collapsed;
+        ShortcutCaptureHint.Foreground = (Brush)FindResource(hasError ? "Brush.Warning" : "Brush.AccentHi");
+        EmergencyShortcutCaptureHint.Text = hint;
+        EmergencyShortcutCaptureHint.Visibility = capturingEmergency ? Visibility.Visible : Visibility.Collapsed;
+        EmergencyShortcutCaptureHint.Foreground = (Brush)FindResource(hasError ? "Brush.Warning" : "Brush.AccentHi");
+        ShortcutUnavailableText.Visibility = !_shortcutAvailable && !capturing ? Visibility.Visible : Visibility.Collapsed;
 
         DriverDot.Fill = _driverInstalled ? SuccessBrush : WarningBrush;
         DriverText.Text = _driverInstalled
@@ -276,15 +294,21 @@ public partial class SettingsPage : UserControl
 
     private void OnShortcutChangeClick(object sender, RoutedEventArgs e)
     {
-        if (_capturing) CancelCapture();
-        else StartCapture();
+        if (_captureKind == ShortcutCaptureKind.Toggle) CancelCapture();
+        else StartCapture(ShortcutCaptureKind.Toggle);
     }
 
-    private void StartCapture()
+    private void OnEmergencyShortcutChangeClick(object sender, RoutedEventArgs e)
     {
-        if (_capturing) return;
-        _capturing = true;
-        _captureError = false;
+        if (_captureKind == ShortcutCaptureKind.Emergency) CancelCapture();
+        else StartCapture(ShortcutCaptureKind.Emergency);
+    }
+
+    private void StartCapture(ShortcutCaptureKind kind)
+    {
+        if (_captureKind != ShortcutCaptureKind.None) CancelCapture();
+        _captureKind = kind;
+        _captureHintKey = null;
         Focus();
         Keyboard.Focus(this);
         RefreshTexts();
@@ -294,16 +318,16 @@ public partial class SettingsPage : UserControl
     /// <summary>Stops an in-progress capture. Safe to call at any time.</summary>
     public void CancelCapture()
     {
-        if (!_capturing) return;
-        _capturing = false;
-        _captureError = false;
+        if (_captureKind == ShortcutCaptureKind.None) return;
+        _captureKind = ShortcutCaptureKind.None;
+        _captureHintKey = null;
         RefreshTexts();
         HotkeyCaptureEnded?.Invoke();
     }
 
     private void OnShortcutPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!_capturing) return;
+        if (_captureKind == ShortcutCaptureKind.None) return;
         e.Handled = true;
 
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -326,18 +350,46 @@ public partial class SettingsPage : UserControl
 
         if (modifiers == 0)
         {
-            _captureError = true;
+            _captureHintKey = "settings.shortcutNeedModifier";
             RefreshTexts();
             return;
         }
 
-        _hotkeyModifiers = modifiers;
-        _hotkeyKey = virtualKey;
-        _capturing = false;
-        _captureError = false;
+        var target = _captureKind;
+        if (target == ShortcutCaptureKind.Toggle &&
+            modifiers == _emergencyHotkeyModifiers && virtualKey == _emergencyHotkeyKey)
+        {
+            _captureHintKey = "settings.shortcutInUse";
+            RefreshTexts();
+            return;
+        }
+        if (target == ShortcutCaptureKind.Emergency &&
+            modifiers == _hotkeyModifiers && virtualKey == _hotkeyKey)
+        {
+            _captureHintKey = "settings.emergencyInUse";
+            RefreshTexts();
+            return;
+        }
+
+        if (target == ShortcutCaptureKind.Toggle)
+        {
+            _hotkeyModifiers = modifiers;
+            _hotkeyKey = virtualKey;
+        }
+        else
+        {
+            _emergencyHotkeyModifiers = modifiers;
+            _emergencyHotkeyKey = virtualKey;
+        }
+
+        _captureKind = ShortcutCaptureKind.None;
+        _captureHintKey = null;
         RefreshTexts();
         HotkeyCaptureEnded?.Invoke();
-        HotkeyChanged?.Invoke(modifiers, virtualKey);
+        if (target == ShortcutCaptureKind.Toggle)
+            HotkeyChanged?.Invoke(modifiers, virtualKey);
+        else
+            EmergencyHotkeyChanged?.Invoke(modifiers, virtualKey);
     }
 
     private static bool IsModifierKey(Key key) => key is
