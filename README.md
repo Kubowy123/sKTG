@@ -18,9 +18,10 @@ injection.
 
 ## Features
 
-- **Visual binding** — click any button, bumper, trigger, stick, stick click (L3/R3) or D-pad
-  direction and assign keys, mouse buttons or the mouse wheel. One input can drive several controls
-  (sKTG warns you instead of blocking it).
+- **Visual binding** — click any button, bumper, trigger, stick or D-pad direction and assign keys,
+  mouse buttons or the mouse wheel. Stick click (L3/R3) is part of the stick: open the stick's panel
+  to bind it, choose hold or toggle. One input can drive several controls (sKTG warns you instead of
+  blocking it).
 - **Mouse-look on sticks** — bind whole-stick mouse movement by moving the mouse for a moment, or bind
   mouse movement per direction (↑ ↓ ← →) on either stick.
 - **Hold or toggle** — each button can act as a hold button or a latching toggle.
@@ -51,7 +52,7 @@ injection.
 
 ## Download & install
 
-1. Download **`sKTG-Setup-26.3.0.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Download **`sKTG-Setup-26.3.1.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Run it. The installer is self-contained: the .NET runtime and the official ViGEmBus 1.22.0 driver
    are bundled, so no additional downloads are needed.
 3. Windows may show a SmartScreen warning because the build is not code-signed — choose
@@ -77,6 +78,8 @@ If ViGEmBus is already installed, the bundled setup is skipped.
 
 - **Directional inputs** — keys, mouse buttons, wheel notches or a directional mouse pulse per
   direction. Directions are combined into a vector, then shaped with the axis settings.
+- **Stick click (L3/R3)** — each stick is also a button. Assign its click inputs and hold/toggle
+  behaviour in the **Stick click** section of the stick's panel; the stick lights up while clicked.
 - **Mouse movement** — the whole stick follows the mouse. Speed maps to deflection
   (1000 px/s ≈ full deflection at 100 % sensitivity).
 - **Centre dead zone** — deflection below this value is ignored, so the stick stays still when you

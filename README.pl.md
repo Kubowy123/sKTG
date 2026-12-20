@@ -19,9 +19,10 @@ bez wstrzykiwania kodu.
 
 ## Funkcje
 
-- **Przypisywanie na rysunku** — kliknij dowolny przycisk, bumper, trigger, gałkę, klik L3/R3 albo
-  kierunek D-pada i przypisz klawisz, przycisk myszy lub rolkę. Jedno wejście może sterować kilkoma
-  elementami (sKTG pokazuje ostrzeżenie zamiast blokować).
+- **Przypisywanie na rysunku** — kliknij dowolny przycisk, bumper, trigger, gałkę albo kierunek
+  D-pada i przypisz klawisz, przycisk myszy lub rolkę. Klik L3/R3 jest częścią gałki: otwórz panel
+  gałki, aby go przypisać i wybrać tryb przytrzymania lub przełącznika. Jedno wejście może sterować
+  kilkoma elementami (sKTG pokazuje ostrzeżenie zamiast blokować).
 - **Ruch myszy na gałkach** — przypisz całą gałkę, ruszając myszą przez chwilę, albo ruch myszy dla
   konkretnego kierunku (↑ ↓ ← →) na obu gałkach.
 - **Przytrzymaj lub przełącz** — każdy przycisk może działać jak klawisz trzymany albo jak przełącznik.
@@ -52,7 +53,7 @@ bez wstrzykiwania kodu.
 
 ## Pobieranie i instalacja
 
-1. Pobierz **`sKTG-Setup-26.3.0.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Pobierz **`sKTG-Setup-26.3.1.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Uruchom go. Instalator jest samowystarczalny: zawiera środowisko .NET i oficjalny sterownik
    ViGEmBus 1.22.0, więc niczego nie trzeba dociągać.
 3. Windows może pokazać ostrzeżenie SmartScreen, bo plik nie jest podpisany — wybierz
@@ -78,6 +79,9 @@ Jeśli ViGEmBus jest już zainstalowany, dołączony instalator zostanie pomini�
 
 - **Wejścia kierunkowe** — klawisze, przyciski myszy, rolka lub impuls ruchu myszy dla danego
   kierunku. Kierunki są łączone w wektor, a potem kształtowane ustawieniami osi.
+- **Klik gałki (L3/R3)** — każda gałka jest też przyciskiem. Przypisz jego wejścia oraz tryb
+  przytrzymania lub przełącznika w sekcji **Klik gałki** w panelu gałki; gałka podświetla się w trakcie
+  kliknięcia.
 - **Ruch myszy** — cała gałka podąża za myszą. Prędkość odpowiada wychyleniu
   (1000 px/s ≈ pełne wychylenie przy czułości 100 %).
 - **Martwa strefa (środek)** — wychylenie poniżej tej wartości jest pomijane, więc gałka stoi, gdy

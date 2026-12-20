@@ -121,6 +121,33 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- Stick click (L3 / R3): part of the stick, shown when a stick is selected -->
+                    <StackPanel x:Name="ClickSection" Visibility="Collapsed">
+                        <TextBlock x:Name="ClickSectionTitle" Style="{StaticResource Text.Section}"/>
+                        <TextBlock Style="{StaticResource Text.Muted}" FontSize="11.5" Margin="0,7,0,0" Text="{Binding [binding.stickClickDesc], Source={x:Static loc:Loc.Instance}}"/>
+                        <TextBlock x:Name="ClickNoInputsText" Style="{StaticResource Text.Muted}" FontSize="12" Margin="0,8,0,0" Text="{Binding [binding.noInputs], Source={x:Static loc:Loc.Instance}}"/>
+                        <ItemsControl x:Name="ClickChips" Margin="0,8,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                        <Button x:Name="AddClickInputButton" Style="{StaticResource Btn.Secondary}" Padding="14,8" FontSize="12.5" Margin="0,8,0,0" HorizontalAlignment="Left" Focusable="False" Click="OnAddClickInputClick"/>
+                        <UniformGrid Columns="2" Margin="0,12,0,0">
+                            <Button x:Name="ClickHoldButton" Style="{StaticResource ModeButton}" Tag="Hold" Click="OnClickModeClick" Margin="0,0,4,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding [binding.hold], Source={x:Static loc:Loc.Instance}}" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding [binding.holdDesc], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource Text.Muted}" FontSize="11" Margin="0,3,0,0" LineHeight="15"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="ClickToggleButton" Style="{StaticResource ModeButton}" Tag="Toggle" Click="OnClickModeClick" Margin="4,0,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding [binding.toggle], Source={x:Static loc:Loc.Instance}}" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding [binding.toggleDesc], Source={x:Static loc:Loc.Instance}}" Style="{StaticResource Text.Muted}" FontSize="11" Margin="0,3,0,0" LineHeight="15"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                    </StackPanel>
+
                     <!-- Assigned inputs -->
                     <StackPanel x:Name="InputsSection">
                         <TextBlock Style="{StaticResource Text.Section}" Text="{Binding [binding.assignedInputs], Source={x:Static loc:Loc.Instance}}"/>

@@ -27,8 +27,8 @@ public partial class ControllerView : UserControl
         GamepadControl.LeftStickClick, GamepadControl.RightStickClick
     };
 
-    private const double KnobTravel = 15.0;
-    private const double TriggerTravel = 56.0;
+    private const double KnobTravel = 14.0;
+    private const double TriggerTravel = 44.0;
 
     private readonly Dictionary<GamepadControl, UIElement> _hover = new();
     private readonly Dictionary<GamepadControl, UIElement> _active = new();
@@ -74,8 +74,6 @@ public partial class ControllerView : UserControl
         _hover[GamepadControl.DpadRight] = Hover_DpadRight;
         _hover[GamepadControl.LeftStick] = Hover_LeftStick;
         _hover[GamepadControl.RightStick] = Hover_RightStick;
-        _hover[GamepadControl.LeftStickClick] = Hover_LeftStickClick;
-        _hover[GamepadControl.RightStickClick] = Hover_RightStickClick;
 
         _active[GamepadControl.A] = Active_A;
         _active[GamepadControl.B] = Active_B;
@@ -117,8 +115,6 @@ public partial class ControllerView : UserControl
         _ring[GamepadControl.DpadRight] = Selected_DpadRight;
         _ring[GamepadControl.LeftStick] = Ring_LeftStick;
         _ring[GamepadControl.RightStick] = Ring_RightStick;
-        _ring[GamepadControl.LeftStickClick] = Ring_LeftStickClick;
-        _ring[GamepadControl.RightStickClick] = Ring_RightStickClick;
 
         _dot[GamepadControl.A] = Dot_A;
         _dot[GamepadControl.B] = Dot_B;
@@ -137,8 +133,6 @@ public partial class ControllerView : UserControl
         _dot[GamepadControl.DpadRight] = Dot_DpadRight;
         _dot[GamepadControl.LeftStick] = Dot_LeftStick;
         _dot[GamepadControl.RightStick] = Dot_RightStick;
-        _dot[GamepadControl.LeftStickClick] = Dot_LeftStickClick;
-        _dot[GamepadControl.RightStickClick] = Dot_RightStickClick;
 
         Unloaded += (_, _) => StopRendering();
     }
@@ -148,21 +142,35 @@ public partial class ControllerView : UserControl
     public void SetProfile(Profile? profile)
     {
         _profile = profile;
-        foreach (var c in GamepadControls.All)
-            _dot[c].Opacity = profile is not null && profile.HasAnyBinding(c) ? 1 : 0;
+        foreach (var (control, dot) in _dot)
+        {
+            // Stick clicks live inside the sticks, so the stick's bound dot covers both its
+            // directional inputs and its click binding.
+            bool bound = profile is not null && (profile.HasAnyBinding(control)
+                || (control == GamepadControl.LeftStick && profile.HasAnyBinding(GamepadControl.LeftStickClick))
+                || (control == GamepadControl.RightStick && profile.HasAnyBinding(GamepadControl.RightStickClick)));
+            dot.Opacity = bound ? 1 : 0;
+        }
     }
 
     public void SetSelected(GamepadControl? control)
     {
         _selected = control;
-        foreach (var c in GamepadControls.All)
+        // A stick click selection highlights its stick (stick clicks are configured inside the stick panel).
+        var ringControl = control switch
         {
-            bool sel = control is not null && c == control.Value;
-            _ring[c].Opacity = sel ? 0.95 : 0;
+            GamepadControl.LeftStickClick => GamepadControl.LeftStick,
+            GamepadControl.RightStickClick => GamepadControl.RightStick,
+            _ => control
+        };
+        foreach (var (c, ring) in _ring)
+        {
+            bool sel = ringControl is not null && c == ringControl.Value;
+            ring.Opacity = sel ? 0.95 : 0;
         }
 
-        bool ls = control == GamepadControl.LeftStick;
-        bool rs = control == GamepadControl.RightStick;
+        bool ls = ringControl == GamepadControl.LeftStick;
+        bool rs = ringControl == GamepadControl.RightStick;
         KnobRing_LeftStick.Opacity = ls ? 1 : 0;
         KnobRing_RightStick.Opacity = rs ? 1 : 0;
     }

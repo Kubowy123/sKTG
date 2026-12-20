@@ -34,9 +34,17 @@ public partial class BindingPanel : UserControl
     private enum TargetKind { ButtonInputs, TriggerInputs, Direction, StickMouse, MouseDirection }
     private enum CaptureWarning { None, AlreadyHere, AssignedElsewhere, MouseAlsoOtherStick }
     private readonly record struct CaptureTarget(TargetKind Kind, GamepadControl Control, StickDirection Direction);
+    private readonly record struct ChipRef(InputId Id, CaptureTarget? Target);
 
     private Profile? _profile;
     private GamepadControl? _control;
+
+    private GamepadControl? ClickControl => _control switch
+    {
+        GamepadControl.LeftStick => GamepadControl.LeftStickClick,
+        GamepadControl.RightStick => GamepadControl.RightStickClick,
+        _ => null
+    };
 
     private CaptureKind _capture = CaptureKind.None;
     private CaptureTarget _target;
@@ -111,13 +119,19 @@ public partial class BindingPanel : UserControl
 
         InputsSection.Visibility = digital || trigger ? Visibility.Visible : Visibility.Collapsed;
         BehaviorSection.Visibility = digital ? Visibility.Visible : Visibility.Collapsed;
+        ClickSection.Visibility = stick ? Visibility.Visible : Visibility.Collapsed;
         MouseSection.Visibility = stick ? Visibility.Visible : Visibility.Collapsed;
         DirectionsSection.Visibility = stick ? Visibility.Visible : Visibility.Collapsed;
         FineTuningSection.Visibility = trigger || stick ? Visibility.Visible : Visibility.Collapsed;
 
+        if (stick && ClickControl is GamepadControl clickControl)
+            ClickSectionTitle.Text = Loc.Instance.Get(clickControl == GamepadControl.LeftStickClick
+                ? "binding.stickClickLeft" : "binding.stickClickRight");
+
         if (trigger || stick) LoadAxes();
 
         RefreshChips();
+        RefreshClickSection();
         RefreshModeButtons();
         RefreshMouseSection();
     }
@@ -171,10 +185,10 @@ public partial class BindingPanel : UserControl
         if (GamepadControls.IsStick(c))
         {
             var stick = _profile.GetStick(c);
-            FillDirectionChips(DirChips_Up, stick.Up);
-            FillDirectionChips(DirChips_Down, stick.Down);
-            FillDirectionChips(DirChips_Left, stick.Left);
-            FillDirectionChips(DirChips_Right, stick.Right);
+            FillDirectionChips(DirChips_Up, stick.Up, c, StickDirection.Up);
+            FillDirectionChips(DirChips_Down, stick.Down, c, StickDirection.Down);
+            FillDirectionChips(DirChips_Left, stick.Left, c, StickDirection.Left);
+            FillDirectionChips(DirChips_Right, stick.Right, c, StickDirection.Right);
             return;
         }
 
@@ -200,7 +214,24 @@ public partial class BindingPanel : UserControl
         AddInputButton.Content = Loc.Instance.Get(any ? "binding.addAnother" : "binding.addInput");
     }
 
-    private void FillDirectionChips(WrapPanel panel, List<InputId> inputs)
+    private void RefreshClickSection()
+    {
+        if (_profile is null || ClickControl is not GamepadControl click) return;
+        var binding = _profile.GetButton(click);
+        ClickChips.Items.Clear();
+        foreach (var id in binding.Inputs)
+            ClickChips.Items.Add(BuildChip(id, new CaptureTarget(TargetKind.ButtonInputs, click, default)));
+        bool any = binding.Inputs.Count > 0;
+        ClickChips.Visibility = any ? Visibility.Visible : Visibility.Collapsed;
+        ClickNoInputsText.Visibility = any ? Visibility.Collapsed : Visibility.Visible;
+        AddClickInputButton.Content = Loc.Instance.Get(any ? "binding.addAnother" : "binding.addInput");
+
+        bool toggle = binding.Mode == ButtonMode.Toggle;
+        ApplyModeStyle(ClickHoldButton, !toggle);
+        ApplyModeStyle(ClickToggleButton, toggle);
+    }
+
+    private void FillDirectionChips(WrapPanel panel, List<InputId> inputs, GamepadControl control, StickDirection direction)
     {
         panel.Children.Clear();
         if (inputs.Count == 0)
@@ -215,10 +246,11 @@ public partial class BindingPanel : UserControl
             });
             return;
         }
-        foreach (var id in inputs) panel.Children.Add(BuildChip(id));
+        foreach (var id in inputs)
+            panel.Children.Add(BuildChip(id, new CaptureTarget(TargetKind.Direction, control, direction)));
     }
 
-    private Border BuildChip(InputId id)
+    private Border BuildChip(InputId id, CaptureTarget? target = null)
     {
         var text = new TextBlock
         {
@@ -235,7 +267,7 @@ public partial class BindingPanel : UserControl
             Height = 22,
             FontSize = 8,
             Content = "\uE711",
-            Tag = id,
+            Tag = new ChipRef(id, target),
             Focusable = false,
             ToolTip = Loc.Instance.Get("binding.removeInputTooltip"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -255,6 +287,12 @@ public partial class BindingPanel : UserControl
             Margin = new Thickness(0, 0, 6, 6),
             Child = row
         };
+    }
+
+    private void RefreshBindingUi()
+    {
+        RefreshChips();
+        if (GamepadControls.IsStick(_control ?? default)) RefreshClickSection();
     }
 
     private List<InputId>? GetTargetList(CaptureTarget target)
@@ -287,6 +325,14 @@ public partial class BindingPanel : UserControl
         if (!removed) return;
         RaiseProfileChanged();
         RefreshChips();
+    }
+
+    private void RemoveTargetInput(CaptureTarget target, InputId id)
+    {
+        var list = GetTargetList(target);
+        if (list is null || !list.Remove(id)) return;
+        RaiseProfileChanged();
+        RefreshBindingUi();
     }
 
     // ------------------------------------------------------------------ Behavior (hold / toggle)
@@ -450,7 +496,7 @@ public partial class BindingPanel : UserControl
             list.Add(id);
             if (FindOtherAssignments(id, list).Count > 0) _warning = CaptureWarning.AssignedElsewhere;
             RaiseProfileChanged();
-            RefreshChips();
+            RefreshBindingUi();
         }
 
         _capture = CaptureKind.Success;
@@ -518,7 +564,7 @@ public partial class BindingPanel : UserControl
                 list.Add(inputId);
                 if (FindOtherAssignments(inputId, list).Count > 0) _warning = CaptureWarning.AssignedElsewhere;
                 RaiseProfileChanged();
-                RefreshChips();
+                RefreshBindingUi();
             }
         }
 
@@ -569,6 +615,24 @@ public partial class BindingPanel : UserControl
         else if (GamepadControls.IsTrigger(c)) StartListening(new CaptureTarget(TargetKind.TriggerInputs, c, default));
     }
 
+    private void OnAddClickInputClick(object sender, RoutedEventArgs e)
+    {
+        if (_profile is null || ClickControl is not GamepadControl click) return;
+        StartListening(new CaptureTarget(TargetKind.ButtonInputs, click, default));
+    }
+
+    private void OnClickModeClick(object sender, RoutedEventArgs e)
+    {
+        if (_profile is null || ClickControl is not GamepadControl click) return;
+        if (sender is not FrameworkElement fe || fe.Tag is not string tag) return;
+        var mode = tag == "Toggle" ? ButtonMode.Toggle : ButtonMode.Hold;
+        var binding = _profile.GetButton(click);
+        if (binding.Mode == mode) return;
+        binding.Mode = mode;
+        RefreshClickSection();
+        RaiseProfileChanged();
+    }
+
     private void OnAddDirectionClick(object sender, RoutedEventArgs e)
     {
         if (_control is null || _profile is null) return;
@@ -587,8 +651,9 @@ public partial class BindingPanel : UserControl
 
     private void OnRemoveInputClick(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe && fe.Tag is InputId id)
-            RemoveInputFromCurrentControl(id);
+        if (sender is not FrameworkElement fe || fe.Tag is not ChipRef chip) return;
+        if (chip.Target is CaptureTarget target) RemoveTargetInput(target, chip.Id);
+        else RemoveInputFromCurrentControl(chip.Id);
     }
 
     private void OnTryAgainClick(object sender, RoutedEventArgs e)

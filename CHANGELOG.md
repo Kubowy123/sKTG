@@ -1,5 +1,21 @@
 # Changelog
 
+## 26.3.1
+
+### Changed
+
+- Redesigned the controller drawing to be slimmer and better balanced: compact rounded triggers,
+  slimmer shoulder bumpers hugging the top of the body, tighter evenly spaced face buttons, clean
+  D-pad and centered Guide/View/Menu buttons, and sticks aligned with the overall shape.
+- L3/R3 are no longer separate buttons on the drawing. Stick clicks are now configured directly on
+  each stick: selecting a stick shows a **Stick click (L3/R3)** section with its own inputs, Hold/Toggle
+  behavior and live click highlight on the stick. Bound dots on sticks light up for both directional
+  inputs and the click binding.
+
+### Localization
+
+- Added English and Polish text for the stick-click section of the stick panel.
+
 ## 26.3.0
 
 ### Added
