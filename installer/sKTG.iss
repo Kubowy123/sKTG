@@ -3,7 +3,7 @@
 ;   dotnet publish src\sKTG\sKTG.csproj -c Release -r win-x64 --self-contained true ^
 ;     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts\publish
 ;   & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer\sKTG.iss
-; Output: artifacts\installer\sKTG-Setup-26.3.2.exe
+; Output: dist\sKTG-Setup-26.3.2.exe
 
 #define AppName "sKTG"
 #define AppLongName "sKTG — SimpleKeyboardToGamepad"
@@ -34,7 +34,7 @@ DisableWelcomePage=no
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppLongName}
-OutputDir=..\artifacts\installer
+OutputDir=..\dist
 OutputBaseFilename=sKTG-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
