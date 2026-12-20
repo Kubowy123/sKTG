@@ -1,5 +1,20 @@
 # Changelog
 
+## 26.3.2
+
+### Fixed
+
+- Automatic updates are off by default; existing settings are migrated off. When enabled, sKTG also
+  checks for updates periodically in the background.
+- New versions are always announced at startup, even when automatic updates are disabled.
+
+### Fixed
+
+- Startup update checks are retried with a short backoff when an attempt fails (for example when the
+  network or proxy is not ready yet right after login), so an available update is discovered and
+  shown without clicking **Check again** first.
+- Update checks bypass cached GitHub API responses.
+
 ## 26.3.1
 
 ### Changed

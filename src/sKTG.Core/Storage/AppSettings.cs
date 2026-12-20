@@ -2,7 +2,7 @@ namespace sKTG.Core.Storage;
 
 public sealed class AppSettings
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
     public static readonly string[] ValidLanguages = { "system", "en", "pl" };
 
     /// <summary>Win32 MOD_* bits for Alt, Ctrl, Shift and Win.</summary>
@@ -47,8 +47,11 @@ public sealed class AppSettings
     /// </summary>
     public bool SuppressGameBar { get; set; } = true;
 
-    /// <summary>When true, sKTG quietly checks GitHub for a newer release on startup and periodically.</summary>
-    public bool AutoUpdateCheck { get; set; } = true;
+    /// <summary>
+    /// When true, sKTG also checks GitHub for a newer release periodically in the background.
+    /// Startup update notifications are always shown regardless of this option.
+    /// </summary>
+    public bool AutoUpdateCheck { get; set; }
 
     public void Normalize()
     {

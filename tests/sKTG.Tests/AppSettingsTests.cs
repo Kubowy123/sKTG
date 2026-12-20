@@ -6,6 +6,30 @@ namespace sKTG.Tests;
 public class AppSettingsTests
 {
     [Fact]
+    public void LoadSettings_MigratesLegacyAutomaticUpdatesOff()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "sktg-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ProfileStore(dir);
+            File.WriteAllText(store.SettingsPath,
+                """{ "schemaVersion": 1, "language": "pl", "autoUpdateCheck": true }""");
+            var legacy = store.LoadSettings();
+            Assert.Equal(AppSettings.CurrentSchemaVersion, legacy.SchemaVersion);
+            Assert.False(legacy.AutoUpdateCheck);
+
+            File.WriteAllText(store.SettingsPath,
+                """{ "schemaVersion": 2, "language": "pl", "autoUpdateCheck": true }""");
+            var current = store.LoadSettings();
+            Assert.True(current.AutoUpdateCheck);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { /* ignored */ }
+        }
+    }
+
+    [Fact]
     public void Defaults_UseCtrlAltGAndSuppression()
     {
         var settings = new AppSettings();

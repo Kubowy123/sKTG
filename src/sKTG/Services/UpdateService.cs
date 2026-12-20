@@ -86,6 +86,7 @@ public sealed class UpdateService : IDisposable
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, ReleasesApiUrl);
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
             request.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!response.IsSuccessStatusCode)

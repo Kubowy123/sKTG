@@ -84,14 +84,23 @@ public partial class MainWindow : Window
 
     // updates
     private readonly CancellationTokenSource _lifetimeCts = new();
+    private readonly SemaphoreSlim _updateCheckLock = new(1, 1);
     private CancellationTokenSource? _downloadCts;
+    private CancellationTokenSource? _autoUpdateRetryCts;
     private DispatcherTimer? _updateStartupTimer;
     private DispatcherTimer? _updatePeriodicTimer;
+    private static readonly TimeSpan[] AutoUpdateRetryDelays =
+    {
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(10),
+        TimeSpan.FromSeconds(30),
+        TimeSpan.FromMinutes(2),
+        TimeSpan.FromMinutes(5)
+    };
     private UpdateInfo? _availableUpdate;
     private string? _dismissedUpdateVersion;
     private string? _verifiedInstallerPath;
     private string? _verifiedInstallerVersion;
-    private bool _updateChecking;
     private bool _updateDownloading;
     private bool _updateInstalling;
     private UpdateBannerMode _updateBannerMode = UpdateBannerMode.Hidden;
@@ -228,7 +237,7 @@ public partial class MainWindow : Window
         SettingsPageView.HotkeyCaptureStarted += OnHotkeyCaptureStarted;
         SettingsPageView.HotkeyCaptureEnded += OnHotkeyCaptureEnded;
         SettingsPageView.AutoUpdateCheckChanged += OnAutoUpdateSettingChanged;
-        SettingsPageView.UpdateCheckRequested += () => _ = CheckForUpdatesAsync(manual: true);
+        SettingsPageView.UpdateCheckRequested += OnManualUpdateCheckRequested;
         SettingsPageView.UpdateInstallRequested += () => _ = StartUpdateInstallAsync();
     }
 
@@ -273,11 +282,10 @@ public partial class MainWindow : Window
         UpdateSettingsPage();
         Activate();
 
+        // Always check at startup so an available update is always announced.
+        _updateStartupTimer?.Start();
         if (_settings.AutoUpdateCheck)
-        {
-            _updateStartupTimer?.Start();
             _updatePeriodicTimer?.Start();
-        }
     }
 
     // ================================================================== hooks / engine plumbing
@@ -1054,14 +1062,71 @@ public partial class MainWindow : Window
     private void OnUpdateStartupTimerTick(object? sender, EventArgs e)
     {
         _updateStartupTimer?.Stop();
-        if (!_closing && _settings.AutoUpdateCheck)
-            _ = CheckForUpdatesAsync(manual: false);
+        if (!_closing)
+            _ = RunAutomaticUpdateCheckAsync();
     }
 
     private void OnUpdatePeriodicTimerTick(object? sender, EventArgs e)
     {
         if (!_closing && _settings.AutoUpdateCheck)
-            _ = CheckForUpdatesAsync(manual: false);
+            _ = RunAutomaticUpdateCheckAsync();
+    }
+
+    private void OnManualUpdateCheckRequested()
+    {
+        CancelAutomaticUpdateRetry();
+        _ = CheckForUpdatesAsync(manual: true);
+    }
+
+    private void CancelAutomaticUpdateRetry()
+    {
+        var retryCts = _autoUpdateRetryCts;
+        _autoUpdateRetryCts = null;
+        try { retryCts?.Cancel(); }
+        catch (ObjectDisposedException) { /* the retry loop already finished */ }
+    }
+
+    /// <summary>
+    /// Startup checks always run and periodic checks run when automatic updates are enabled.
+    /// A failed attempt (for example, network or proxy not ready yet right after login) is retried
+    /// with a short backoff so an available update is still discovered without the user clicking
+    /// "Check again".
+    /// </summary>
+    private async Task RunAutomaticUpdateCheckAsync()
+    {
+        if (_closing || _updates is null || _autoUpdateRetryCts is not null)
+            return;
+
+        var retryCts = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+        _autoUpdateRetryCts = retryCts;
+        var token = retryCts.Token;
+        try
+        {
+            for (int attempt = 0; attempt <= AutoUpdateRetryDelays.Length; attempt++)
+            {
+                if (attempt > 0)
+                    await Task.Delay(AutoUpdateRetryDelays[attempt - 1], token);
+
+                if (token.IsCancellationRequested || _closing)
+                    return;
+
+                bool completed = await CheckForUpdatesAsync(manual: false);
+                if (completed || token.IsCancellationRequested)
+                    return;
+                if (_closing || _updateDownloading || _updateInstalling)
+                    return;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // retry cancelled by a manual check, turned off in settings, or the app is closing
+        }
+        finally
+        {
+            if (ReferenceEquals(_autoUpdateRetryCts, retryCts))
+                _autoUpdateRetryCts = null;
+            retryCts.Dispose();
+        }
     }
 
     private void OnAutoUpdateSettingChanged(bool enabled)
@@ -1081,28 +1146,59 @@ public partial class MainWindow : Window
         }
         else
         {
-            _updateStartupTimer?.Stop();
             _updatePeriodicTimer?.Stop();
         }
         UpdateSettingsUpdateState();
     }
 
-    private async Task CheckForUpdatesAsync(bool manual)
+    /// <summary>Performs one update check attempt. Returns true when GitHub replied (update available or up to date).</summary>
+    private async Task<bool> CheckForUpdatesAsync(bool manual)
     {
-        if (_closing || _updates is null || _updateChecking || _updateDownloading || _updateInstalling) return;
-        if (!manual && !_settings.AutoUpdateCheck) return;
+        if (_closing || _updates is null || _updateDownloading || _updateInstalling) return false;
 
-        _updateChecking = true;
-        if (manual)
-        {
-            _updateSettingsStatus = UpdateUiStatus.Checking;
-            UpdateSettingsUpdateState();
-        }
-
+        bool acquired = false;
         try
         {
-            var result = await _updates.CheckAsync(_lifetimeCts.Token);
-            if (_closing) return;
+            await _updateCheckLock.WaitAsync(_lifetimeCts.Token);
+            acquired = true;
+
+            if (_closing || _updates is null || _updateDownloading || _updateInstalling) return false;
+
+            if (manual)
+            {
+                _updateSettingsStatus = UpdateUiStatus.Checking;
+                UpdateSettingsUpdateState();
+            }
+
+            UpdateCheckResult result;
+            try
+            {
+                result = await _updates.CheckAsync(_lifetimeCts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            catch (UpdateException)
+            {
+                if (manual && !_closing)
+                {
+                    _updateSettingsStatus = UpdateUiStatus.CheckFailed;
+                    UpdateSettingsUpdateState();
+                }
+                return false;
+            }
+            catch
+            {
+                if (manual && !_closing)
+                {
+                    _updateSettingsStatus = UpdateUiStatus.CheckFailed;
+                    UpdateSettingsUpdateState();
+                }
+                return false;
+            }
+
+            if (_closing) return false;
 
             if (result.Status == UpdateCheckStatus.UpdateAvailable && result.Update is { } info)
             {
@@ -1131,30 +1227,18 @@ public partial class MainWindow : Window
 
             RefreshUpdateBanner();
             UpdateSettingsUpdateState();
+            return true;
         }
         catch (OperationCanceledException)
         {
-            // window is closing
-        }
-        catch (UpdateException)
-        {
-            if (manual && !_closing)
-            {
-                _updateSettingsStatus = UpdateUiStatus.CheckFailed;
-                UpdateSettingsUpdateState();
-            }
-        }
-        catch
-        {
-            if (manual && !_closing)
-            {
-                _updateSettingsStatus = UpdateUiStatus.CheckFailed;
-                UpdateSettingsUpdateState();
-            }
+            return false;
         }
         finally
         {
-            _updateChecking = false;
+            if (acquired)
+            {
+                _updateCheckLock.Release();
+            }
         }
     }
 
@@ -1164,6 +1248,7 @@ public partial class MainWindow : Window
         var update = _availableUpdate;
         if (update is null)
         {
+            CancelAutomaticUpdateRetry();
             _ = CheckForUpdatesAsync(manual: true);
             return;
         }
@@ -1527,6 +1612,7 @@ public partial class MainWindow : Window
         SaveSettingsSafe();
 
         try { _updateStartupTimer?.Stop(); _updatePeriodicTimer?.Stop(); } catch { /* ignored */ }
+        try { _autoUpdateRetryCts?.Cancel(); } catch { /* ignored */ }
         try { _lifetimeCts.Cancel(); } catch { /* ignored */ }
         try { _downloadCts?.Cancel(); } catch { /* ignored */ }
         try { _updates?.Dispose(); } catch { /* ignored */ }

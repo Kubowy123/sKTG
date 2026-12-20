@@ -140,10 +140,10 @@ public class UpdateTests
     }
 
     [Fact]
-    public void AppSettings_AutoUpdateCheckDefaultsToTrue()
+    public void AppSettings_AutoUpdateCheckDefaultsToFalse()
     {
         var settings = new AppSettings();
         settings.Normalize();
-        Assert.True(settings.AutoUpdateCheck);
+        Assert.False(settings.AutoUpdateCheck);
     }
 }

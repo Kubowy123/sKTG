@@ -40,9 +40,10 @@ bez wstrzykiwania kodu.
   odliczanie ostrzega o skrócie awaryjnym (domyślnie `Ctrl + Alt + Q`, do zmiany w Ustawieniach).
 - **Spokój z okienkami Windows** — opcjonalnie blokuje okno „Pobierz aplikację, aby otworzyć ten
   link” (`ms-gamingoverlay`) po naciśnięciu przycisku Guide.
-- **Automatyczne aktualizacje** — sKTG sprawdza na GitHubie nowsze wydania i pokazuje w rogu okno z
-  przyciskiem **Aktualizuj**; instalator jest pobierany, weryfikowany sumą z `SHA256SUMS` i
-  uruchamiany automatycznie (automatyczne sprawdzanie można wyłączyć w Ustawieniach).
+- **Powiadomienia o aktualizacjach** - sKTG zawsze sprawdza na GitHubie nowsze wydanie przy starcie
+  i pokazuje w rogu okno z przyciskiem **Aktualizuj**; instalator jest pobierany, weryfikowany sumą z
+  `SHA256SUMS` i uruchamiany automatycznie. Automatyczne sprawdzanie w tle jest domyślnie wyłączone
+  i można je włączyć w Ustawieniach.
 - **Czysta deinstalacja** — instalator usuwa podmianę protokołu, wpis autostartu i aplikację.
 
 ## Zrzuty ekranu
@@ -53,7 +54,7 @@ bez wstrzykiwania kodu.
 
 ## Pobieranie i instalacja
 
-1. Pobierz **`sKTG-Setup-26.3.1.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Pobierz **`sKTG-Setup-26.3.2.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Uruchom go. Instalator jest samowystarczalny: zawiera środowisko .NET i oficjalny sterownik
    ViGEmBus 1.22.0, więc niczego nie trzeba dociągać.
 3. Windows może pokazać ostrzeżenie SmartScreen, bo plik nie jest podpisany — wybierz

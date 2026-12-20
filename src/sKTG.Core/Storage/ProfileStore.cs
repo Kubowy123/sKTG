@@ -49,6 +49,8 @@ public sealed class ProfileStore
             if (!File.Exists(SettingsPath)) return new AppSettings();
             var json = File.ReadAllText(SettingsPath, Encoding.UTF8);
             var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            if (settings.SchemaVersion < AppSettings.CurrentSchemaVersion)
+                settings.AutoUpdateCheck = false; // migration: automatic updates are opt-in from schema 2
             settings.Normalize();
             return settings;
         }

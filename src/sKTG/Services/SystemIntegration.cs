@@ -41,7 +41,7 @@ public static class SystemIntegration
                 return plus > 0 ? info[..plus] : info;
             }
             var v = asm.GetName().Version;
-            return v is null ? "26.3.1" : $"{v.Major}.{v.Minor}.{v.Build}";
+            return v is null ? "26.3.2" : $"{v.Major}.{v.Minor}.{v.Build}";
         }
     }
 
