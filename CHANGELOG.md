@@ -1,8 +1,20 @@
 # Changelog
 
-## 26.3.2
+## 26.3.3
 
 ### Fixed
+
+- The language globe pill in the header now switches the interface to the system language. The
+  selected pill reflects the chosen mode (globe for system, EN or PL), instead of always
+  highlighting the resolved language.
+- Taking a screenshot with `Win + Shift + S` now temporarily suspends the virtual gamepad
+  (its output goes neutral while the controller stays connected; Input Lock is paused too) while the
+  Windows Snipping Tool overlay is open, then automatically resumes it once the screenshot is
+  finished. The screenshot shortcut also works while Input Lock is on instead of being swallowed.
+
+## 26.3.2
+
+### Changed
 
 - Automatic updates are off by default; existing settings are migrated off. When enabled, sKTG also
   checks for updates periodically in the background.

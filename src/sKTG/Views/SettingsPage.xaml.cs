@@ -55,7 +55,7 @@ public partial class SettingsPage : UserControl
     private UpdateUiStatus _updateStatus = UpdateUiStatus.Idle;
     private string? _updateRemoteVersion;
     private int _updateProgress = -1;
-    private bool _autoUpdateCheck = true;
+    private bool _autoUpdateCheck;
 
     private static readonly Brush SuccessBrush = new SolidColorBrush(Color.FromRgb(0x3E, 0xD5, 0x98));
     private static readonly Brush WarningBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xB5, 0x47));

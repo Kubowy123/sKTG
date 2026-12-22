@@ -33,7 +33,7 @@ bez wstrzykiwania kodu.
   automatycznie, a profile przełączasz z paska bocznego w dowolnym momencie.
 - **Włączanie bez zamykania** — przełącznik w nagłówku i konfigurowalny skrót globalny
   (domyślnie `Ctrl + Alt + G`) natychmiast wyłączają wirtualny pad.
-- **Angielski, polski, System** — język zmienisz pigułkami EN/PL w nagłówku lub w Ustawieniach,
+- **Angielski, polski, System** — język zmienisz pigułkami 🌍/EN/PL w nagłówku lub w Ustawieniach,
   wybierając „System”, aby podążać za językiem Windows.
 - **Blokada wejścia** — przekazuje klawiaturę i mysz do wirtualnego pada, nawet gdy aktywna jest
   inna aplikacja, a okno sKTG pozostaje sprawne i `Alt + Tab` działa. 3-sekundowe bezpieczne
@@ -54,7 +54,7 @@ bez wstrzykiwania kodu.
 
 ## Pobieranie i instalacja
 
-1. Pobierz **`sKTG-Setup-26.3.2.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Pobierz **`sKTG-Setup-26.3.3.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Uruchom go. Instalator jest samowystarczalny: zawiera środowisko .NET i oficjalny sterownik
    ViGEmBus 1.22.0, więc niczego nie trzeba dociągać.
 3. Windows może pokazać ostrzeżenie SmartScreen, bo plik nie jest podpisany — wybierz

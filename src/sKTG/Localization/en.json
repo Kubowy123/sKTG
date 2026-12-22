@@ -1,6 +1,7 @@
 {
   "app.tagline": "SimpleKeyboardToGamepad",
   "header.languageTooltip": "Change the interface language — more options in Settings",
+  "header.languageSystemTooltip": "Use the Windows system language",
   "header.gamepad": "Gamepad",
   "header.toggleTooltip": "Turn the virtual gamepad on or off (Ctrl + Alt + G)",
   "status.active": "Active",

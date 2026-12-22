@@ -82,6 +82,16 @@ public partial class MainWindow : Window
     private const int InputLockCountdownSeconds = 3;
     private bool _inputLocked;
 
+    // screenshot mode (Win+Shift+S)
+    private DispatcherTimer? _screenshotTimer;
+    private readonly Stopwatch _screenshotClock = new();
+    private bool _screenshotActive;
+    private bool _screenshotPausedEmulation;
+    private bool _screenshotRestoreInputLock;
+    private bool _screenshotOverlaySeen;
+    private const double ScreenshotOverlayWaitSeconds = 4.0;
+    private const double ScreenshotMaxSeconds = 180.0;
+
     // updates
     private readonly CancellationTokenSource _lifetimeCts = new();
     private readonly SemaphoreSlim _updateCheckLock = new(1, 1);
@@ -142,6 +152,8 @@ public partial class MainWindow : Window
         _updatePeriodicTimer.Tick += OnUpdatePeriodicTimerTick;
         _lockCountdownTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(50) };
         _lockCountdownTimer.Tick += OnLockCountdownTick;
+        _screenshotTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
+        _screenshotTimer.Tick += OnScreenshotTimerTick;
 
         InitializeCore();
         WireUi();
@@ -194,6 +206,7 @@ public partial class MainWindow : Window
         _hooks.MouseMoved += OnHookMouseMoved;
         _hooks.EmergencyHotkeyPressed += OnEmergencyHotkeyPressed;
         _hooks.AltTabRequested += OnAltTabRequested;
+        _hooks.ScreenshotHotkeyPressed += OnScreenshotHotkeyPressed;
 
         VersionText.Text = Loc.Instance.Format("sidebar.version", SystemIntegration.AppVersion);
         UpdateHotkeyHint();
@@ -292,6 +305,7 @@ public partial class MainWindow : Window
 
     private void OnHookInputDown(InputId id)
     {
+        if (_screenshotActive) return;
         if (_suspendInput && !_inputLocked) return;
         Engine.InputDown(id);
         if (!_inputLocked && !_suspendInput) ControllerPageView.Panel.HandleInputDown(id);
@@ -299,12 +313,14 @@ public partial class MainWindow : Window
 
     private void OnHookInputUp(InputId id)
     {
+        if (_screenshotActive) return;
         if (_suspendInput && !_inputLocked) return;
         Engine.InputUp(id);
     }
 
     private void OnHookWheel(InputId id)
     {
+        if (_screenshotActive) return;
         if (_suspendInput && !_inputLocked) return;
         Engine.Wheel(id);
         if (!_inputLocked && !_suspendInput) ControllerPageView.Panel.HandleInputDown(id);
@@ -312,6 +328,7 @@ public partial class MainWindow : Window
 
     private void OnHookMouseMoved(int dx, int dy)
     {
+        if (_screenshotActive) return;
         if (_suspendInput && !_inputLocked) return;
         Engine.AddMouseDelta(dx, dy);
         if (!_inputLocked && !_suspendInput) ControllerPageView.Panel.HandleMouseMoved(dx, dy);
@@ -358,12 +375,18 @@ public partial class MainWindow : Window
     private void OnGamepadToggleChanged(object sender, RoutedEventArgs e)
     {
         if (_updatingToggle || _service is null) return;
+        if (_screenshotActive) { UpdateStatusUi(); return; }
         SetGamepadEnabled(GamepadToggle.IsChecked == true);
     }
 
     private void SetGamepadEnabled(bool enable)
     {
         if (_service is null) return;
+        if (_screenshotActive)
+        {
+            UpdateStatusUi();
+            return;
+        }
         bool ok = _service.SetEnabled(enable);
         bool desired = enable && ok;
         if (_settings.EmulationEnabled != desired)
@@ -376,7 +399,7 @@ public partial class MainWindow : Window
 
     private void ToggleGamepad()
     {
-        if (_service is null || DialogOverlay.Visibility == Visibility.Visible) return;
+        if (_service is null || _screenshotActive || DialogOverlay.Visibility == Visibility.Visible) return;
         SetGamepadEnabled(_service.Status != GamepadStatus.Running);
     }
 
@@ -713,10 +736,12 @@ public partial class MainWindow : Window
 
     private void UpdateHeaderLanguagePills()
     {
-        if (LangEnPill is null) return;
+        if (LangSystemPill is null) return;
         _langSyncing = true;
-        LangEnPill.IsChecked = Loc.Instance.ResolvedLanguage == "en";
-        LangPlPill.IsChecked = Loc.Instance.ResolvedLanguage == "pl";
+        string setting = Loc.Instance.Setting;
+        LangSystemPill.IsChecked = setting is not ("en" or "pl");
+        LangEnPill.IsChecked = setting == "en";
+        LangPlPill.IsChecked = setting == "pl";
         _langSyncing = false;
     }
 
@@ -1055,6 +1080,124 @@ public partial class MainWindow : Window
         if (ControllerPageView is null || _settings is null) return;
         string shortcut = HotkeyFormatter.Format(_settings.EmergencyHotkeyModifiers, _settings.EmergencyHotkeyKey);
         ControllerPageView.SetInputLockState(_inputLocked, shortcut);
+    }
+
+    // ================================================================== screenshot mode
+
+    private void OnScreenshotHotkeyPressed()
+    {
+        if (_closing) return;
+        try
+        {
+            // Let the keyboard hook return before we change locks and inject the shortcut.
+            Dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(BeginScreenshotMode));
+        }
+        catch
+        {
+            // dispatcher is shutting down
+        }
+    }
+
+    /// <summary>
+    /// Temporarily suspends the virtual gamepad output (the controller stays connected and active)
+    /// while the Windows Snipping Tool overlay is open, also pausing Input Lock if it was on, then
+    /// restores both once the screenshot is finished.
+    /// </summary>
+    private void BeginScreenshotMode()
+    {
+        if (_closing || _screenshotActive || _service is null) return;
+
+        bool lockWasActive = _inputLocked;
+        bool padWasRunning = _service.Status == GamepadStatus.Running;
+        if (!padWasRunning && !lockWasActive) return;
+
+        _screenshotActive = true;
+        _screenshotPausedEmulation = padWasRunning;
+        _screenshotRestoreInputLock = lockWasActive;
+        _screenshotOverlaySeen = false;
+
+        if (lockWasActive)
+        {
+            _inputLocked = false;
+            try { _hooks?.SetInputLock(false, _settings.EmergencyHotkeyModifiers, _settings.EmergencyHotkeyKey); } catch { /* ignored */ }
+            Engine.ResetTransient();
+            UpdateInputLockUi();
+        }
+
+        // Keep the virtual controller connected; only force neutral output while screenshotting.
+        if (padWasRunning)
+        {
+            Engine.CaptureActive = true;
+            Engine.ResetTransient();
+        }
+
+        // When Input Lock swallowed the original Win+Shift+S, trigger Snipping Tool ourselves.
+        if (lockWasActive)
+            InputHookService.InjectScreenshotHotkey();
+
+        _screenshotClock.Restart();
+        _screenshotTimer?.Start();
+    }
+
+    private void OnScreenshotTimerTick(object? sender, EventArgs e)
+    {
+        if (!_screenshotActive)
+        {
+            _screenshotTimer?.Stop();
+            return;
+        }
+
+        bool overlayVisible = SystemIntegration.IsScreenshotOverlayVisible();
+        double elapsed = _screenshotClock.Elapsed.TotalSeconds;
+        if (overlayVisible)
+        {
+            _screenshotOverlaySeen = true;
+            if (elapsed > ScreenshotMaxSeconds) EndScreenshotMode();
+            return;
+        }
+
+        if (_screenshotOverlaySeen || elapsed > ScreenshotOverlayWaitSeconds)
+            EndScreenshotMode();
+    }
+
+    private void EndScreenshotMode()
+    {
+        if (!_screenshotActive) return;
+        _screenshotActive = false;
+        _screenshotTimer?.Stop();
+        _screenshotClock.Reset();
+
+        bool pausedEmulation = _screenshotPausedEmulation;
+        bool restoreLock = _screenshotRestoreInputLock;
+        _screenshotPausedEmulation = false;
+        _screenshotRestoreInputLock = false;
+        _screenshotOverlaySeen = false;
+
+        if (_closing || _service is null) return;
+
+        if (pausedEmulation)
+        {
+            Engine.CaptureActive = false;
+            Engine.ResetTransient();
+        }
+
+        if (restoreLock && !_inputLocked && _service.Status == GamepadStatus.Running &&
+            _hooks is not null && _hooks.IsInstalled)
+        {
+            try
+            {
+                if (_hooks.SetInputLock(true, _settings.EmergencyHotkeyModifiers, _settings.EmergencyHotkeyKey))
+                {
+                    _inputLocked = true;
+                    Engine.ResetTransient();
+                    UpdateInputLockUi();
+                }
+            }
+            catch
+            {
+                // restoring the lock is best-effort; the gamepad is already active again
+            }
+        }
     }
 
     // ================================================================== auto-update
@@ -1591,7 +1734,7 @@ public partial class MainWindow : Window
     {
         if (msg == SystemIntegration.WmHotkey && wParam.ToInt32() == SystemIntegration.HotkeyId)
         {
-            if (!_suspendInput && !_inputLocked) ToggleGamepad();
+            if (!_suspendInput && !_inputLocked && !_screenshotActive) ToggleGamepad();
             handled = true;
         }
         return IntPtr.Zero;
@@ -1605,6 +1748,7 @@ public partial class MainWindow : Window
         _closing = true;
 
         try { _lockCountdownTimer?.Stop(); } catch { /* ignored */ }
+        try { _screenshotTimer?.Stop(); } catch { /* ignored */ }
         try { CloseLockDialog(); } catch { /* ignored */ }
         try { ReleaseInputLock(); } catch { /* ignored */ }
 

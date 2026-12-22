@@ -178,7 +178,9 @@
                     <!-- Quick language switch -->
                     <Border CornerRadius="10" Padding="3" Background="{StaticResource Brush.CardHi}" BorderBrush="{StaticResource Brush.Border}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="{Binding [header.languageTooltip], Source={x:Static loc:Loc.Instance}}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE774;" FontFamily="{StaticResource Font.Icons}" FontSize="12" Foreground="{StaticResource Brush.TextDim}" VerticalAlignment="Center" Margin="6,0,4,0" IsHitTestVisible="False"/>
+                            <RadioButton x:Name="LangSystemPill" Style="{StaticResource LangPill}" GroupName="HeaderLang" Tag="system" Checked="OnHeaderLanguageChecked" ToolTip="{Binding [header.languageSystemTooltip], Source={x:Static loc:Loc.Instance}}">
+                                <TextBlock Text="&#xE774;" FontFamily="{StaticResource Font.Icons}" FontSize="12" VerticalAlignment="Center"/>
+                            </RadioButton>
                             <RadioButton x:Name="LangEnPill" Style="{StaticResource LangPill}" GroupName="HeaderLang" Content="EN" Tag="en" Checked="OnHeaderLanguageChecked"/>
                             <RadioButton x:Name="LangPlPill" Style="{StaticResource LangPill}" GroupName="HeaderLang" Content="PL" Tag="pl" Checked="OnHeaderLanguageChecked"/>
                         </StackPanel>

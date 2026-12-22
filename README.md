@@ -32,7 +32,7 @@ injection.
   you can switch profiles from the sidebar at any time.
 - **On/off without closing** — a header switch and a configurable global shortcut (default
   `Ctrl + Alt + G`) disable the virtual pad instantly.
-- **English, Polish, System** — switch language from the header (EN/PL pills) or follow the Windows
+- **English, Polish, System** — switch language from the header (globe/EN/PL pills) or follow the Windows
   display language in Settings.
 - **Input Lock** — routes keyboard and mouse presses to the virtual pad even when another app is in
   focus, while the sKTG window stays usable and `Alt + Tab` keeps working. A 3-second safety
@@ -53,7 +53,7 @@ injection.
 
 ## Download & install
 
-1. Download **`sKTG-Setup-26.3.2.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Download **`sKTG-Setup-26.3.3.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Run it. The installer is self-contained: the .NET runtime and the official ViGEmBus 1.22.0 driver
    are bundled, so no additional downloads are needed.
 3. Windows may show a SmartScreen warning because the build is not code-signed — choose

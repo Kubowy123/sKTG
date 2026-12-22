@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32;
 
 namespace sKTG.Services;
@@ -41,7 +43,7 @@ public static class SystemIntegration
                 return plus > 0 ? info[..plus] : info;
             }
             var v = asm.GetName().Version;
-            return v is null ? "26.3.2" : $"{v.Major}.{v.Minor}.{v.Build}";
+            return v is null ? "26.3.3" : $"{v.Major}.{v.Minor}.{v.Build}";
         }
     }
 
@@ -127,6 +129,72 @@ public static class SystemIntegration
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    // ---------------- screenshot overlay detection ----------------
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassNameW(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    /// <summary>
+    /// Returns true while the Windows Snipping Tool overlay (Win+Shift+S) is open. Detects the
+    /// Windows 11 overlay window directly and falls back to the Windows 10 ScreenClippingHost process.
+    /// </summary>
+    public static bool IsScreenshotOverlayVisible()
+    {
+        try
+        {
+            bool found = false;
+            EnumWindows((hWnd, _) =>
+            {
+                if (!IsWindowVisible(hWnd)) return true;
+                var buffer = new StringBuilder(128);
+                int length = GetClassNameW(hWnd, buffer, buffer.Capacity);
+                if (length <= 0) return true;
+                string cls = buffer.ToString();
+                if (cls is "SnipOverlayRootWindow" or "SnipOverlayWindow" or "ScreenClippingHost" or "ScreenClippingHostWindow")
+                {
+                    found = true;
+                    return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+            if (found) return true;
+
+            IntPtr foreground = GetForegroundWindow();
+            if (foreground == IntPtr.Zero) return false;
+            GetWindowThreadProcessId(foreground, out uint pid);
+            if (pid == 0) return false;
+            try
+            {
+                using var process = Process.GetProcessById((int)pid);
+                return string.Equals(process.ProcessName, "ScreenClippingHost", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     // ---------------- Xbox Game Bar / ms-gamingoverlay suppression ----------------
 

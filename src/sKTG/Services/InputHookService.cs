@@ -24,6 +24,10 @@ public sealed class InputHookService : IDisposable
     public event Action<int, int>? MouseMoved;
     public event Action? EmergencyHotkeyPressed;
     public event Action<bool>? AltTabRequested;
+    public event Action? ScreenshotHotkeyPressed;
+
+    /// <summary>dwExtraInfo marker for synthetic Win+Shift+S injected by sKTG.</summary>
+    private const uint ScreenshotExtraInfo = 0x534B5448; // "SKTH"
 
     /// <summary>Returns true when mouse movement comes from Raw Input, false when it falls back to the hook.</summary>
     public bool RawInputActive { get; private set; }
@@ -52,6 +56,8 @@ public sealed class InputHookService : IDisposable
     private readonly HashSet<int> _lockFedMouseCodes = new();
     private bool _emergencyTriggered;
     private bool _altTabKeyDown;
+    private bool _screenshotComboDown;
+    private bool _screenshotComboSwallowed;
     private readonly uint _ownPid = (uint)Environment.ProcessId;
 
     public void Install(Window window)
@@ -90,6 +96,8 @@ public sealed class InputHookService : IDisposable
         _lockFedMouseCodes.Clear();
         _emergencyTriggered = false;
         _altTabKeyDown = false;
+        _screenshotComboDown = false;
+        _screenshotComboSwallowed = false;
 
         if (_kbHook != IntPtr.Zero)
         {
@@ -175,6 +183,25 @@ public sealed class InputHookService : IDisposable
         }
     }
 
+    /// <summary>Sends a synthetic Win+Shift+S that opens the Windows screenshot overlay.</summary>
+    public static void InjectScreenshotHotkey()
+    {
+        try
+        {
+            var extra = (UIntPtr)ScreenshotExtraInfo;
+            keybd_event(VK_LWIN, 0, 0, extra);
+            keybd_event(VK_SHIFT, 0, 0, extra);
+            keybd_event(VK_S, 0, 0, extra);
+            keybd_event(VK_S, 0, KEYEVENTF_KEYUP, extra);
+            keybd_event(VK_SHIFT, 0, KEYEVENTF_KEYUP, extra);
+            keybd_event(VK_LWIN, 0, KEYEVENTF_KEYUP, extra);
+        }
+        catch
+        {
+            // opening the screenshot overlay must never break the hook
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed) return;
@@ -186,6 +213,7 @@ public sealed class InputHookService : IDisposable
         MouseMoved = null;
         EmergencyHotkeyPressed = null;
         AltTabRequested = null;
+        ScreenshotHotkeyPressed = null;
     }
 
     private bool RegisterRawInput()
@@ -218,8 +246,9 @@ public sealed class InputHookService : IDisposable
                     var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
                     int rawVk = (int)info.vkCode;
 
-                    // Synthetic Alt+Tab injected by sKTG passes straight to Windows.
-                    if ((info.flags & LLKHF_INJECTED) != 0 && info.dwExtraInfo == (UIntPtr)AltTabExtraInfo)
+                    // Synthetic Alt+Tab and screenshot shortcuts injected by sKTG pass straight to Windows.
+                    if ((info.flags & LLKHF_INJECTED) != 0 &&
+                        (info.dwExtraInfo == (UIntPtr)AltTabExtraInfo || info.dwExtraInfo == (UIntPtr)ScreenshotExtraInfo))
                         return CallNextHookEx(_kbHook, nCode, wParam, lParam);
 
                     // AltGr (right Alt on many layouts) makes Windows synthesize a "fake" left Ctrl
@@ -233,6 +262,43 @@ public sealed class InputHookService : IDisposable
                     }
 
                     var id = NormalizeKey(info);
+
+                    // Win+Shift+S opens the Windows screenshot overlay. It is never sent to the
+                    // gamepad; while Input Lock is active the keys are swallowed and sKTG injects the
+                    // shortcut after temporarily releasing the lock.
+                    if (rawVk == VK_S)
+                    {
+                        if (down && IsScreenshotShortcutHeld())
+                        {
+                            if (!_screenshotComboDown)
+                            {
+                                _screenshotComboDown = true;
+                                _screenshotComboSwallowed = _lockActive;
+                                if (_lockActive)
+                                {
+                                    _lockHeldKeys.Add(id.Code);
+                                    _swallowedKeyCodes.Add(id.Code);
+                                    _lockFedKeyCodes.Remove(id.Code);
+                                }
+                                try { ScreenshotHotkeyPressed?.Invoke(); } catch { /* ignored */ }
+                            }
+                            if (_lockActive) return (IntPtr)1;
+                            return CallNextHookEx(_kbHook, nCode, wParam, lParam);
+                        }
+                        if (!down && _screenshotComboDown)
+                        {
+                            _screenshotComboDown = false;
+                            bool swallowed = _screenshotComboSwallowed;
+                            _screenshotComboSwallowed = false;
+                            if (!_lockActive)
+                            {
+                                _swallowedKeyCodes.Remove(id.Code);
+                                _lockFedKeyCodes.Remove(id.Code);
+                                return swallowed ? (IntPtr)1 : CallNextHookEx(_kbHook, nCode, wParam, lParam);
+                            }
+                        }
+                    }
+
                     if (_lockActive)
                     {
                         IntPtr result;
@@ -350,6 +416,13 @@ public sealed class InputHookService : IDisposable
             result = CallNextHookEx(_kbHook, nCode, wParam, lParam);
         else
             result = (IntPtr)1;
+    }
+
+    private static bool IsScreenshotShortcutHeld()
+    {
+        bool win = (GetAsyncKeyState(VK_LWIN) & 0x8000) != 0 || (GetAsyncKeyState(VK_RWIN) & 0x8000) != 0;
+        bool shift = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+        return win && shift;
     }
 
     private void SeedHeldModifiers()
@@ -613,6 +686,9 @@ public sealed class InputHookService : IDisposable
     private const byte VK_TAB = 0x09;
     private const byte VK_SHIFT = 0x10;
     private const byte VK_MENU = 0x12;
+    private const byte VK_S = 0x53;
+    private const byte VK_LWIN = 0x5B;
+    private const byte VK_RWIN = 0x5C;
     private const uint KEYEVENTF_KEYUP = 0x0002;
 
     [StructLayout(LayoutKind.Sequential)]
