@@ -1,3 +1,5 @@
+using sKTG.Core.Inputs;
+
 namespace sKTG.Core.Storage;
 
 public sealed class AppSettings
@@ -53,9 +55,27 @@ public sealed class AppSettings
     /// </summary>
     public bool AutoUpdateCheck { get; set; }
 
+    /// <summary>
+    /// Keys, mouse buttons and wheel directions that keep working normally while Input Lock is
+    /// active instead of being captured by the virtual gamepad.
+    /// </summary>
+    public List<InputId> InputLockExceptions { get; set; } = new();
+
     public void Normalize()
     {
         SchemaVersion = CurrentSchemaVersion;
+
+        var exceptions = new List<InputId>();
+        if (InputLockExceptions is not null)
+        {
+            foreach (var id in InputLockExceptions)
+            {
+                if (!IsValidInputLockException(id) || exceptions.Contains(id)) continue;
+                exceptions.Add(id);
+                if (exceptions.Count >= 128) break;
+            }
+        }
+        InputLockExceptions = exceptions;
         if (string.IsNullOrWhiteSpace(Language) || !ValidLanguages.Contains(Language, StringComparer.OrdinalIgnoreCase))
             Language = "system";
         Language = Language.ToLowerInvariant();
@@ -86,6 +106,16 @@ public sealed class AppSettings
                 EmergencyHotkeyKey = DefaultHotkeyKey;
             }
         }
+    }
+
+    private static bool IsValidInputLockException(InputId id)
+    {
+        if (!id.IsPressable) return false;
+        if (id.IsKey) return id.Code is >= 1 and <= 0x2FF;
+        if (id.IsMouseButton) return id.Code is >= (int)MouseButton.Left and <= (int)MouseButton.X2;
+        if (id.IsWheel) return id.Code is (int)WheelDirection.Down or (int)WheelDirection.Up or
+            (int)WheelDirection.Left or (int)WheelDirection.Right;
+        return false;
     }
 
     public static bool IsModifierKey(int virtualKey) => virtualKey is

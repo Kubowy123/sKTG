@@ -37,6 +37,8 @@ injection.
 - **Input Lock** — routes keyboard and mouse presses to the virtual pad even when another app is in
   focus, while the sKTG window stays usable and `Alt + Tab` keeps working. A 3-second safety
   countdown warns about the emergency shortcut (default `Ctrl + Alt + Q`, configurable in Settings).
+  You can add keys and mouse buttons (plus wheel directions) to **Input Lock exceptions** in Settings
+  so they keep working normally instead of being captured.
 - **Quiet about Windows popups** — optionally stop Windows from opening the “ms-gamingoverlay”
   (“Get an app to open this link”) popup when the Guide button is pressed.
 - **Update notifications** - sKTG always checks GitHub for a newer release at startup and shows a
@@ -53,7 +55,7 @@ injection.
 
 ## Download & install
 
-1. Download **`sKTG-Setup-26.3.3.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Download **`sKTG-Setup-26.4.0.exe`** from the [latest release](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Run it. The installer is self-contained: the .NET runtime and the official ViGEmBus 1.22.0 driver
    are bundled, so no additional downloads are needed.
 3. Windows may show a SmartScreen warning because the build is not code-signed — choose

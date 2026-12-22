@@ -54,6 +54,9 @@ public sealed class InputHookService : IDisposable
     private readonly HashSet<int> _lockFedKeyCodes = new();
     private readonly HashSet<int> _swallowedMouseCodes = new();
     private readonly HashSet<int> _lockFedMouseCodes = new();
+    private readonly HashSet<int> _exemptHeldKeyCodes = new();
+    private readonly HashSet<int> _exemptHeldMouseCodes = new();
+    private HashSet<InputId> _lockExceptions = new();
     private bool _emergencyTriggered;
     private bool _altTabKeyDown;
     private bool _screenshotComboDown;
@@ -94,6 +97,8 @@ public sealed class InputHookService : IDisposable
         _lockFedKeyCodes.Clear();
         _swallowedMouseCodes.Clear();
         _lockFedMouseCodes.Clear();
+        _exemptHeldKeyCodes.Clear();
+        _exemptHeldMouseCodes.Clear();
         _emergencyTriggered = false;
         _altTabKeyDown = false;
         _screenshotComboDown = false;
@@ -144,6 +149,8 @@ public sealed class InputHookService : IDisposable
             SeedHeldModifiers();
             _lockFedKeyCodes.Clear();
             _lockFedMouseCodes.Clear();
+            _exemptHeldKeyCodes.Clear();
+            _exemptHeldMouseCodes.Clear();
             _emergencyTriggered = false;
             _altTabKeyDown = false;
             _hasLastMovePoint = false;
@@ -155,6 +162,8 @@ public sealed class InputHookService : IDisposable
             _lockHeldKeys.Clear();
             _lockFedKeyCodes.Clear();
             _lockFedMouseCodes.Clear();
+            _exemptHeldKeyCodes.Clear();
+            _exemptHeldMouseCodes.Clear();
             _emergencyTriggered = false;
             _altTabKeyDown = false;
             _hasLastMovePoint = false;
@@ -162,6 +171,21 @@ public sealed class InputHookService : IDisposable
             // auto-repeats of inputs captured during the lock are swallowed until they come up.
         }
         return true;
+    }
+
+    /// <summary>
+    /// Replaces the set of inputs that pass through normally (and never reach the gamepad) while
+    /// Input Lock is active. Takes effect immediately, even if the lock is already on.
+    /// </summary>
+    public void SetInputLockExceptions(IEnumerable<InputId>? inputs)
+    {
+        var set = new HashSet<InputId>();
+        if (inputs is not null)
+        {
+            foreach (var id in inputs)
+                if (id.IsPressable) set.Add(id);
+        }
+        _lockExceptions = set;
     }
 
     /// <summary>Sends a synthetic Alt+Tab (or Alt+Shift+Tab) that bypasses Input Lock.</summary>
@@ -353,6 +377,19 @@ public sealed class InputHookService : IDisposable
 
         bool ownWindow = IsOwnWindowForeground();
 
+        // Configured exceptions pass straight through to Windows and never reach the gamepad.
+        if (_lockExceptions.Contains(id))
+        {
+            _exemptHeldKeyCodes.Add(id.Code);
+            _swallowedKeyCodes.Remove(id.Code);
+            if (_lockFedKeyCodes.Remove(id.Code))
+            {
+                try { InputUp?.Invoke(id); } catch { /* ignored */ }
+            }
+            result = CallNextHookEx(_kbHook, nCode, wParam, lParam);
+            return;
+        }
+
         // Auto-repeat of a key whose press was already swallowed stays hidden.
         if (!ownWindow && _swallowedKeyCodes.Contains(id.Code))
         {
@@ -391,6 +428,7 @@ public sealed class InputHookService : IDisposable
     private void HandleLockedKeyUp(int rawVk, InputId id, int nCode, IntPtr wParam, IntPtr lParam, out IntPtr result)
     {
         _lockHeldKeys.Remove(id.Code);
+        bool wasExempt = _exemptHeldKeyCodes.Remove(id.Code);
         bool wasSwallowed = _swallowedKeyCodes.Remove(id.Code);
         bool wasFed = _lockFedKeyCodes.Remove(id.Code);
 
@@ -409,6 +447,14 @@ public sealed class InputHookService : IDisposable
             return;
         }
         if (id.Code == VK_TAB) _altTabKeyDown = false;
+
+        // Releases of configured exceptions always reach Windows (even if the exception was
+        // removed while the input was held).
+        if (wasExempt || _lockExceptions.Contains(id))
+        {
+            result = CallNextHookEx(_kbHook, nCode, wParam, lParam);
+            return;
+        }
 
         // A key pressed inside sKTG and released after focus left it is swallowed so the other
         // app never sees an unmatched key-up. Keys pressed inside sKTG keep their key-up.
@@ -484,6 +530,17 @@ public sealed class InputHookService : IDisposable
                     {
                         // Inside sKTG the mouse works normally and never drives the gamepad.
                         if (ownWindow) return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+                        // Configured exceptions pass straight through to Windows and are not fed to the pad.
+                        if (_lockExceptions.Contains(buttonId))
+                        {
+                            _exemptHeldMouseCodes.Add(buttonId.Code);
+                            _swallowedMouseCodes.Remove(buttonId.Code);
+                            if (_lockFedMouseCodes.Remove(buttonId.Code))
+                            {
+                                try { InputUp?.Invoke(buttonId); } catch { /* ignored */ }
+                            }
+                            return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+                        }
                         _swallowedMouseCodes.Add(buttonId.Code);
                         _lockFedMouseCodes.Add(buttonId.Code);
                         try { InputDown?.Invoke(buttonId); } catch { /* ignored */ }
@@ -492,12 +549,15 @@ public sealed class InputHookService : IDisposable
 
                     bool wasFed = _lockFedMouseCodes.Remove(buttonId.Code);
                     bool wasSwallowed = _swallowedMouseCodes.Remove(buttonId.Code);
+                    bool wasExempt = _exemptHeldMouseCodes.Remove(buttonId.Code);
                     if (wasFed)
                     {
                         try { InputUp?.Invoke(buttonId); } catch { /* ignored */ }
                         return (IntPtr)1;
                     }
                     if (wasSwallowed) return (IntPtr)1;
+                    if (wasExempt || _lockExceptions.Contains(buttonId))
+                        return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
                     return ownWindow ? CallNextHookEx(_mouseHook, nCode, wParam, lParam) : (IntPtr)1;
                 }
 
@@ -509,15 +569,25 @@ public sealed class InputHookService : IDisposable
                     case WM_MOUSEWHEEL:
                     {
                         short delta = unchecked((short)((info.mouseData >> 16) & 0xFFFF));
-                        if (delta > 0) Wheel?.Invoke(InputId.FromWheel(WheelDirection.Up));
-                        else if (delta < 0) Wheel?.Invoke(InputId.FromWheel(WheelDirection.Down));
+                        if (delta != 0)
+                        {
+                            var wheelId = InputId.FromWheel(delta > 0 ? WheelDirection.Up : WheelDirection.Down);
+                            if (_lockExceptions.Contains(wheelId))
+                                return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+                            Wheel?.Invoke(wheelId);
+                        }
                         break;
                     }
                     case WM_MOUSEHWHEEL:
                     {
                         short delta = unchecked((short)((info.mouseData >> 16) & 0xFFFF));
-                        if (delta > 0) Wheel?.Invoke(InputId.FromWheel(WheelDirection.Right));
-                        else if (delta < 0) Wheel?.Invoke(InputId.FromWheel(WheelDirection.Left));
+                        if (delta != 0)
+                        {
+                            var wheelId = InputId.FromWheel(delta > 0 ? WheelDirection.Right : WheelDirection.Left);
+                            if (_lockExceptions.Contains(wheelId))
+                                return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+                            Wheel?.Invoke(wheelId);
+                        }
                         break;
                     }
                     // WM_MOUSEMOVE is swallowed; Raw Input tracks movement for the gamepad.

@@ -38,6 +38,8 @@ bez wstrzykiwania kodu.
 - **Blokada wejścia** — przekazuje klawiaturę i mysz do wirtualnego pada, nawet gdy aktywna jest
   inna aplikacja, a okno sKTG pozostaje sprawne i `Alt + Tab` działa. 3-sekundowe bezpieczne
   odliczanie ostrzega o skrócie awaryjnym (domyślnie `Ctrl + Alt + Q`, do zmiany w Ustawieniach).
+  W Ustawieniach możesz dodać klawisze i przyciski myszy (oraz kierunki kółka) do **wyjątków
+  blokady wejścia**, aby działały normalnie zamiast być przechwytywane.
 - **Spokój z okienkami Windows** — opcjonalnie blokuje okno „Pobierz aplikację, aby otworzyć ten
   link” (`ms-gamingoverlay`) po naciśnięciu przycisku Guide.
 - **Powiadomienia o aktualizacjach** - sKTG zawsze sprawdza na GitHubie nowsze wydanie przy starcie
@@ -54,7 +56,7 @@ bez wstrzykiwania kodu.
 
 ## Pobieranie i instalacja
 
-1. Pobierz **`sKTG-Setup-26.3.3.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
+1. Pobierz **`sKTG-Setup-26.4.0.exe`** z [najnowszego wydania](https://github.com/Kubowy123/sKTG/releases/latest).
 2. Uruchom go. Instalator jest samowystarczalny: zawiera środowisko .NET i oficjalny sterownik
    ViGEmBus 1.22.0, więc niczego nie trzeba dociągać.
 3. Windows może pokazać ostrzeżenie SmartScreen, bo plik nie jest podpisany — wybierz

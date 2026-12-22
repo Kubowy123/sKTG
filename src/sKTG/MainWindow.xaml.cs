@@ -207,6 +207,7 @@ public partial class MainWindow : Window
         _hooks.EmergencyHotkeyPressed += OnEmergencyHotkeyPressed;
         _hooks.AltTabRequested += OnAltTabRequested;
         _hooks.ScreenshotHotkeyPressed += OnScreenshotHotkeyPressed;
+        _hooks.SetInputLockExceptions(_settings.InputLockExceptions);
 
         VersionText.Text = Loc.Instance.Format("sidebar.version", SystemIntegration.AppVersion);
         UpdateHotkeyHint();
@@ -252,6 +253,8 @@ public partial class MainWindow : Window
         SettingsPageView.AutoUpdateCheckChanged += OnAutoUpdateSettingChanged;
         SettingsPageView.UpdateCheckRequested += OnManualUpdateCheckRequested;
         SettingsPageView.UpdateInstallRequested += () => _ = StartUpdateInstallAsync();
+        SettingsPageView.InputLockExceptionAdded += OnInputLockExceptionAdded;
+        SettingsPageView.InputLockExceptionRemoved += OnInputLockExceptionRemoved;
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -814,6 +817,32 @@ public partial class MainWindow : Window
         UpdateSettingsPage();
     }
 
+    private void OnInputLockExceptionAdded(InputId id)
+    {
+        if (!id.IsPressable)
+        {
+            UpdateSettingsPage();
+            return;
+        }
+        if (!_settings.InputLockExceptions.Contains(id))
+        {
+            _settings.InputLockExceptions.Add(id);
+            SaveSettingsSafe();
+            _hooks?.SetInputLockExceptions(_settings.InputLockExceptions);
+        }
+        UpdateSettingsPage();
+    }
+
+    private void OnInputLockExceptionRemoved(InputId id)
+    {
+        if (_settings.InputLockExceptions.Remove(id))
+        {
+            SaveSettingsSafe();
+            _hooks?.SetInputLockExceptions(_settings.InputLockExceptions);
+        }
+        UpdateSettingsPage();
+    }
+
     private void OnHotkeyCaptureStarted()
     {
         _suspendInput = true;
@@ -884,7 +913,8 @@ public partial class MainWindow : Window
             dataDir: _store.DataDirectory,
             corruptSkipped: _store.LastSkippedProfileCount > 0,
             version: SystemIntegration.AppVersion,
-            autoUpdateCheck: _settings.AutoUpdateCheck);
+            autoUpdateCheck: _settings.AutoUpdateCheck,
+            inputLockExceptions: _settings.InputLockExceptions);
         SettingsPageView.SetUpdateState(
             _updateSettingsStatus,
             _availableUpdate?.Version,

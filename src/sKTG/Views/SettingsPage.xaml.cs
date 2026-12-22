@@ -3,9 +3,12 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
+using sKTG.Core.Inputs;
 using sKTG.Core.Storage;
 using sKTG.Localization;
 using sKTG.Services;
+using CoreMouseButton = sKTG.Core.Inputs.MouseButton;
 
 namespace sKTG.Views;
 
@@ -36,8 +39,10 @@ public partial class SettingsPage : UserControl
     public event Action<bool>? AutoUpdateCheckChanged;
     public event Action? UpdateCheckRequested;
     public event Action? UpdateInstallRequested;
+    public event Action<InputId>? InputLockExceptionAdded;
+    public event Action<InputId>? InputLockExceptionRemoved;
 
-    private enum ShortcutCaptureKind { None, Toggle, Emergency }
+    private enum ShortcutCaptureKind { None, Toggle, Emergency, IgnoredInput }
 
     private bool _loading = true;
     private string _version = "";
@@ -50,6 +55,7 @@ public partial class SettingsPage : UserControl
     private int _hotkeyKey = AppSettings.DefaultHotkeyKey;
     private int _emergencyHotkeyModifiers = AppSettings.DefaultEmergencyModifiers;
     private int _emergencyHotkeyKey = AppSettings.DefaultEmergencyKey;
+    private readonly List<InputId> _inputLockExceptions = new();
     private ShortcutCaptureKind _captureKind = ShortcutCaptureKind.None;
     private string? _captureHintKey;
     private UpdateUiStatus _updateStatus = UpdateUiStatus.Idle;
@@ -75,7 +81,8 @@ public partial class SettingsPage : UserControl
     public void SetState(string language, bool startup, bool shortcutAvailable, bool suppressGameBar,
         int hotkeyModifiers, int hotkeyKey, int emergencyHotkeyModifiers, int emergencyHotkeyKey,
         bool driverInstalled, string? driverVersion, string dataDir,
-        bool corruptSkipped, string version, bool autoUpdateCheck = true)
+        bool corruptSkipped, string version, bool autoUpdateCheck = true,
+        IReadOnlyList<InputId>? inputLockExceptions = null)
     {
         _loading = true;
         _shortcutAvailable = shortcutAvailable;
@@ -83,6 +90,8 @@ public partial class SettingsPage : UserControl
         _hotkeyKey = hotkeyKey;
         _emergencyHotkeyModifiers = emergencyHotkeyModifiers;
         _emergencyHotkeyKey = emergencyHotkeyKey;
+        _inputLockExceptions.Clear();
+        if (inputLockExceptions is not null) _inputLockExceptions.AddRange(inputLockExceptions);
         _driverInstalled = driverInstalled;
         _driverVersion = driverVersion;
         _dataDir = dataDir;
@@ -127,18 +136,28 @@ public partial class SettingsPage : UserControl
         EmergencyShortcutText.Text = HotkeyFormatter.Format(_emergencyHotkeyModifiers, _emergencyHotkeyKey);
         bool capturingToggle = _captureKind == ShortcutCaptureKind.Toggle;
         bool capturingEmergency = _captureKind == ShortcutCaptureKind.Emergency;
-        bool capturing = capturingToggle || capturingEmergency;
+        bool capturingIgnored = _captureKind == ShortcutCaptureKind.IgnoredInput;
+        bool capturingShortcut = capturingToggle || capturingEmergency;
+        bool captureHintIsError = _captureHintKey is not null;
         ShortcutChangeText.Text = loc.Get(capturingToggle ? "settings.shortcutCancel" : "settings.shortcutChange");
         EmergencyShortcutChangeText.Text = loc.Get(capturingEmergency ? "settings.shortcutCancel" : "settings.shortcutChange");
         string hint = loc.Get(_captureHintKey ?? "settings.shortcutCaptureHint");
-        bool hasError = _captureHintKey is not null;
         ShortcutCaptureHint.Text = hint;
         ShortcutCaptureHint.Visibility = capturingToggle ? Visibility.Visible : Visibility.Collapsed;
-        ShortcutCaptureHint.Foreground = (Brush)FindResource(hasError ? "Brush.Warning" : "Brush.AccentHi");
+        ShortcutCaptureHint.Foreground = (Brush)FindResource(captureHintIsError ? "Brush.Warning" : "Brush.AccentHi");
         EmergencyShortcutCaptureHint.Text = hint;
         EmergencyShortcutCaptureHint.Visibility = capturingEmergency ? Visibility.Visible : Visibility.Collapsed;
-        EmergencyShortcutCaptureHint.Foreground = (Brush)FindResource(hasError ? "Brush.Warning" : "Brush.AccentHi");
-        ShortcutUnavailableText.Visibility = !_shortcutAvailable && !capturing ? Visibility.Visible : Visibility.Collapsed;
+        EmergencyShortcutCaptureHint.Foreground = (Brush)FindResource(captureHintIsError ? "Brush.Warning" : "Brush.AccentHi");
+        ShortcutUnavailableText.Visibility = !_shortcutAvailable && !capturingShortcut ? Visibility.Visible : Visibility.Collapsed;
+
+        InputLockExceptionsChangeText.Text = loc.Get(capturingIgnored
+            ? "settings.shortcutCancel"
+            : (_inputLockExceptions.Count > 0 ? "settings.inputLockExceptionsAddAnother" : "settings.inputLockExceptionsAdd"));
+        string ignoredHint = loc.Get(_captureHintKey ?? "settings.inputLockExceptionsCaptureHint");
+        InputLockExceptionCaptureHint.Text = ignoredHint;
+        InputLockExceptionCaptureHint.Visibility = capturingIgnored ? Visibility.Visible : Visibility.Collapsed;
+        InputLockExceptionCaptureHint.Foreground = (Brush)FindResource(captureHintIsError ? "Brush.Warning" : "Brush.AccentHi");
+        RefreshInputLockExceptionChips();
 
         DriverDot.Fill = _driverInstalled ? SuccessBrush : WarningBrush;
         DriverText.Text = _driverInstalled
@@ -150,6 +169,124 @@ public partial class SettingsPage : UserControl
         CorruptWarningText.Visibility = _corruptSkipped ? Visibility.Visible : Visibility.Collapsed;
         AboutText.Text = loc.Format("settings.aboutText", _version);
         RefreshUpdateTexts();
+    }
+
+    private void RefreshInputLockExceptionChips()
+    {
+        if (InputLockExceptionChips is null) return;
+        InputLockExceptionChips.Children.Clear();
+        var loc = Loc.Instance;
+        foreach (var id in _inputLockExceptions)
+        {
+            var text = new TextBlock
+            {
+                Text = loc.InputName(id),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("Brush.Text"),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var remove = new Button
+            {
+                Style = (Style)FindResource("Btn.Icon"),
+                Width = 22,
+                Height = 22,
+                FontSize = 8,
+                Content = "\uE711",
+                Tag = id,
+                Focusable = false,
+                ToolTip = loc.Get("settings.inputLockExceptionsRemove"),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(2, 0, 0, 0)
+            };
+            remove.Click += OnInputLockExceptionRemoveClick;
+
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(text);
+            row.Children.Add(remove);
+
+            InputLockExceptionChips.Children.Add(new Border
+            {
+                Background = (Brush)FindResource("Brush.Input"),
+                BorderBrush = (Brush)FindResource("Brush.Border"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(9, 4, 3, 4),
+                Margin = new Thickness(0, 0, 6, 6),
+                Child = row
+            });
+        }
+        InputLockExceptionsEmptyText.Visibility = _inputLockExceptions.Count == 0 &&
+            _captureKind != ShortcutCaptureKind.IgnoredInput ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnInputLockExceptionAddClick(object sender, RoutedEventArgs e)
+    {
+        if (_captureKind == ShortcutCaptureKind.IgnoredInput) CancelCapture();
+        else StartCapture(ShortcutCaptureKind.IgnoredInput);
+    }
+
+    private void OnInputLockExceptionRemoveClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not InputId id) return;
+        if (!_inputLockExceptions.Remove(id)) return;
+        RefreshTexts();
+        InputLockExceptionRemoved?.Invoke(id);
+    }
+
+    private void CompleteInputLockExceptionCapture(InputId id)
+    {
+        if (!id.IsPressable) return;
+        if (_inputLockExceptions.Contains(id))
+        {
+            _captureHintKey = "settings.inputLockExceptionsAlready";
+            RefreshTexts();
+            return;
+        }
+        _inputLockExceptions.Add(id);
+        _captureKind = ShortcutCaptureKind.None;
+        _captureHintKey = null;
+        RefreshTexts();
+        HotkeyCaptureEnded?.Invoke();
+        InputLockExceptionAdded?.Invoke(id);
+    }
+
+    private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_captureKind != ShortcutCaptureKind.IgnoredInput) return;
+        // Let the Add/Cancel button receive its click so it can cancel the capture.
+        if (IsWithin(e.OriginalSource as DependencyObject, InputLockExceptionsChangeButton)) return;
+        InputId? id = e.ChangedButton switch
+        {
+            System.Windows.Input.MouseButton.Left => InputId.FromMouseButton(CoreMouseButton.Left),
+            System.Windows.Input.MouseButton.Right => InputId.FromMouseButton(CoreMouseButton.Right),
+            System.Windows.Input.MouseButton.Middle => InputId.FromMouseButton(CoreMouseButton.Middle),
+            System.Windows.Input.MouseButton.XButton1 => InputId.FromMouseButton(CoreMouseButton.X1),
+            System.Windows.Input.MouseButton.XButton2 => InputId.FromMouseButton(CoreMouseButton.X2),
+            _ => null
+        };
+        if (id is null) return;
+        e.Handled = true;
+        CompleteInputLockExceptionCapture(id.Value);
+    }
+
+    private void OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_captureKind != ShortcutCaptureKind.IgnoredInput) return;
+        if (e.Delta == 0) return;
+        if (IsWithin(e.OriginalSource as DependencyObject, InputLockExceptionsChangeButton)) return;
+        e.Handled = true;
+        CompleteInputLockExceptionCapture(InputId.FromWheel(e.Delta > 0 ? WheelDirection.Up : WheelDirection.Down));
+    }
+
+    private static bool IsWithin(DependencyObject? source, DependencyObject ancestor)
+    {
+        while (source is not null)
+        {
+            if (ReferenceEquals(source, ancestor)) return true;
+            source = source is Visual or Visual3D ? VisualTreeHelper.GetParent(source) : LogicalTreeHelper.GetParent(source);
+        }
+        return false;
     }
 
     private void RefreshUpdateTexts()
@@ -336,6 +473,15 @@ public partial class SettingsPage : UserControl
             CancelCapture();
             return;
         }
+
+        if (_captureKind == ShortcutCaptureKind.IgnoredInput)
+        {
+            int ignoredVirtualKey = KeyInterop.VirtualKeyFromKey(key);
+            if (ignoredVirtualKey <= 0) return;
+            CompleteInputLockExceptionCapture(InputId.FromKey(ignoredVirtualKey));
+            return;
+        }
+
         if (IsModifierKey(key)) return;
 
         int virtualKey = KeyInterop.VirtualKeyFromKey(key);

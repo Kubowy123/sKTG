@@ -1,3 +1,4 @@
+using sKTG.Core.Inputs;
 using sKTG.Core.Storage;
 using Xunit;
 
@@ -167,6 +168,71 @@ public class AppSettingsTests
         };
         settings.Normalize();
         Assert.Equal(AppSettings.ModifierControl, settings.HotkeyModifiers);
+    }
+
+    [Fact]
+    public void Normalize_KeepsValidUniqueInputLockExceptions()
+    {
+        var settings = new AppSettings
+        {
+            InputLockExceptions = new List<InputId>
+            {
+                InputId.FromKey(0x1B),
+                InputId.FromMouseButton(MouseButton.Left),
+                InputId.FromKey(0x1B),                          // duplicate
+                InputId.FromMouseButton(MouseButton.Right),
+                InputId.FromWheel(WheelDirection.Up),
+                InputId.FromWheel(WheelDirection.Left),
+                InputId.MouseMove,                              // not a button
+                InputId.FromKey(0),                             // invalid key code
+                InputId.FromKey(0x300),                         // out of range
+                InputId.FromMouseButton((MouseButton)99),       // invalid mouse button
+                InputId.FromWheel((WheelDirection)99),          // invalid wheel direction
+            }
+        };
+        settings.Normalize();
+
+        Assert.Equal(new[]
+        {
+            InputId.FromKey(0x1B),
+            InputId.FromMouseButton(MouseButton.Left),
+            InputId.FromMouseButton(MouseButton.Right),
+            InputId.FromWheel(WheelDirection.Up),
+            InputId.FromWheel(WheelDirection.Left),
+        }, settings.InputLockExceptions);
+    }
+
+    [Fact]
+    public void SaveAndLoadSettings_RoundTripsInputLockExceptions()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "sktg-tests-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ProfileStore(dir);
+            var settings = new AppSettings
+            {
+                Language = "pl",
+                InputLockExceptions = new List<InputId>
+                {
+                    InputId.FromKey(0x1B),
+                    InputId.FromKey(0x0D),
+                    InputId.FromMouseButton(MouseButton.Middle),
+                    InputId.FromMouseButton(MouseButton.X1),
+                    InputId.FromWheel(WheelDirection.Down),
+                }
+            };
+            store.SaveSettings(settings);
+
+            var loaded = store.LoadSettings();
+            Assert.Equal(settings.InputLockExceptions, loaded.InputLockExceptions);
+
+            File.WriteAllText(store.SettingsPath, """{ "schemaVersion": 2, "language": "pl", "inputLockExceptions": null }""");
+            Assert.Empty(store.LoadSettings().InputLockExceptions);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { /* ignored */ }
+        }
     }
 
     [Theory]

@@ -1,5 +1,14 @@
 # Changelog
 
+## 26.4.0
+
+### Added
+
+- **Input Lock exceptions** in Settings: you can now add individual keys, mouse buttons and scroll
+  wheel directions that Input Lock ignores. They keep working normally in the active application and
+  are not sent to the virtual gamepad. Changes apply immediately, even while Input Lock is on, and
+  the list is saved with your settings. Added exceptions can be removed with one click.
+
 ## 26.3.3
 
 ### Fixed
