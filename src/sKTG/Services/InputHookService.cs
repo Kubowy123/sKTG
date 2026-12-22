@@ -20,6 +20,13 @@ public sealed class InputHookService : IDisposable
 
     public event Action<InputId>? InputDown;
     public event Action<InputId>? InputUp;
+
+    /// <summary>
+    /// Raised for every non-synthetic key press before Input Lock handling, even while Input Lock
+    /// is active or sKTG itself is focused. Used by input capture so it sees the same normalized
+    /// key (for example right Alt instead of the fake left Ctrl synthesized by AltGr).
+    /// </summary>
+    public event Action<InputId>? CaptureKeyDown;
     public event Action<InputId>? Wheel;
     public event Action<int, int>? MouseMoved;
     public event Action? EmergencyHotkeyPressed;
@@ -233,6 +240,7 @@ public sealed class InputHookService : IDisposable
         Uninstall();
         InputDown = null;
         InputUp = null;
+        CaptureKeyDown = null;
         Wheel = null;
         MouseMoved = null;
         EmergencyHotkeyPressed = null;
@@ -286,6 +294,11 @@ public sealed class InputHookService : IDisposable
                     }
 
                     var id = NormalizeKey(info);
+
+                    if (down)
+                    {
+                        try { CaptureKeyDown?.Invoke(id); } catch { /* ignored */ }
+                    }
 
                     // Win+Shift+S opens the Windows screenshot overlay. It is never sent to the
                     // gamepad; while Input Lock is active the keys are swallowed and sKTG injects the

@@ -1,5 +1,13 @@
 # Changelog
 
+## 26.4.1
+
+### Fixed
+
+- Right Alt (`AltGr`) is no longer detected as left Ctrl when adding an Input Lock exception. Key
+  capture in Settings now uses the low-level keyboard hook, which ignores the fake left Ctrl that
+  Windows synthesizes for AltGr and stores the exception as right Alt.
+
 ## 26.4.0
 
 ### Added

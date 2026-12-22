@@ -202,6 +202,7 @@ public partial class MainWindow : Window
         _hooks = new InputHookService();
         _hooks.InputDown += OnHookInputDown;
         _hooks.InputUp += OnHookInputUp;
+        _hooks.CaptureKeyDown += OnHookCaptureKeyDown;
         _hooks.Wheel += OnHookWheel;
         _hooks.MouseMoved += OnHookMouseMoved;
         _hooks.EmergencyHotkeyPressed += OnEmergencyHotkeyPressed;
@@ -312,6 +313,12 @@ public partial class MainWindow : Window
         if (_suspendInput && !_inputLocked) return;
         Engine.InputDown(id);
         if (!_inputLocked && !_suspendInput) ControllerPageView.Panel.HandleInputDown(id);
+    }
+
+    private void OnHookCaptureKeyDown(InputId id)
+    {
+        if (_screenshotActive) return;
+        SettingsPageView.HandleCapturedKey(id);
     }
 
     private void OnHookInputUp(InputId id)

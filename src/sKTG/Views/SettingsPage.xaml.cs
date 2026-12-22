@@ -234,6 +234,22 @@ public partial class SettingsPage : UserControl
         InputLockExceptionRemoved?.Invoke(id);
     }
 
+    /// <summary>
+    /// Called by the main window for key presses seen by the global hook while Settings is open.
+    /// Key capture uses the hook so right Alt is not misreported by WPF as the fake AltGr left Ctrl.
+    /// </summary>
+    public void HandleCapturedKey(InputId id)
+    {
+        if (_captureKind != ShortcutCaptureKind.IgnoredInput) return;
+        if (!id.IsKey) return;
+        if (id.Code == 0x1B)
+        {
+            CancelCapture();
+            return;
+        }
+        CompleteInputLockExceptionCapture(id);
+    }
+
     private void CompleteInputLockExceptionCapture(InputId id)
     {
         if (!id.IsPressable) return;
@@ -476,9 +492,8 @@ public partial class SettingsPage : UserControl
 
         if (_captureKind == ShortcutCaptureKind.IgnoredInput)
         {
-            int ignoredVirtualKey = KeyInterop.VirtualKeyFromKey(key);
-            if (ignoredVirtualKey <= 0) return;
-            CompleteInputLockExceptionCapture(InputId.FromKey(ignoredVirtualKey));
+            // Keys are captured by the global hook (see HandleCapturedKey); consume the event so
+            // WPF does not act on it while capture mode is active.
             return;
         }
 
